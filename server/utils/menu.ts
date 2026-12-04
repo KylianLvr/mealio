@@ -53,18 +53,61 @@ function melanger<T>(liste: T[], tirer: () => number): T[] {
 }
 
 /**
- * Note d'un menu, à rendre la plus petite possible : dépasser le budget coûte
- * très cher, puis on cherche à laisser le moins possible dans les paquets.
+ * Envie du jour, en euros : un petit écart tiré au hasard pour chaque recette.
+ * C'est ce qui fait qu'un nouveau clic sur « Recomposer » donne un autre menu,
+ * sans jamais prendre le pas sur le budget ni beaucoup sur le gaspillage.
  */
-function noter(achats: ListeAchats, budget: number): number {
-  const depassement = Math.max(0, achats.total - budget)
-  return depassement * 100 + (achats.total - achats.totalUtilise)
-}
+const ENVIE_MAX = 5
 
 /**
- * Compose un menu. Part d'un tirage au hasard, puis remplace une recette à la
- * fois tant que le menu s'améliore. Si aucun menu ne tient dans le budget, rend
- * le moins cher trouvé, avec `dansLeBudget` à faux.
+ * Note d'un menu, à rendre la plus petite possible : dépasser le budget coûte
+ * très cher, puis on cherche à laisser le moins possible dans les paquets, à
+ * l'envie du jour près.
+ */
+function noter(menu: string[], achats: ListeAchats, budget: number, envie: Map<string, number>): number {
+  const depassement = Math.max(0, achats.total - budget)
+  const gout = menu.reduce((somme, id) => somme + (envie.get(id) ?? 0), 0)
+  return depassement * 100 + (achats.total - achats.totalUtilise) + gout
+}
+
+/** Améliore un menu en remplaçant une recette à la fois tant que la note baisse. */
+function ameliorer(
+  depart: string[], fixes: number, reserve: Candidat[], evaluer: (ids: string[]) => ListeAchats, budget: number,
+  envie: Map<string, number>,
+): { menu: string[], achats: ListeAchats, note: number } {
+  let menu = depart
+  let achats = evaluer(menu)
+  let note = noter(menu, achats, budget, envie)
+  for (let tour = 0; tour < 4; tour++) {
+    let ameliore = false
+    for (let place = fixes; place < menu.length; place++) {
+      for (const candidat of reserve) {
+        if (menu.includes(candidat.id)) continue
+        const essai = [...menu]
+        essai[place] = candidat.id
+        const achatsEssai = evaluer(essai)
+        const noteEssai = noter(essai, achatsEssai, budget, envie)
+        if (noteEssai < note - 1e-9) {
+          menu = essai
+          achats = achatsEssai
+          note = noteEssai
+          ameliore = true
+        }
+      }
+    }
+    if (!ameliore) break
+  }
+  return { menu, achats, note }
+}
+
+/** Nombre de points de départ au hasard essayés, en plus du départ « les moins chères d'abord ». */
+const DEPARTS_AU_HASARD = 3
+
+/**
+ * Compose un menu. Essaie plusieurs points de départ (les recettes les moins
+ * chères, puis des tirages au hasard), améliore chacun en remplaçant une
+ * recette à la fois, et garde le meilleur. Si aucun menu ne tient dans le
+ * budget, rend le moins cher trouvé, avec `dansLeBudget` à faux.
  */
 export function composerMenu(candidats: Candidat[], demande: Demande, choisir: (nom: string) => Choix): MenuCompose {
   const tirer = hasard(demande.graine)
@@ -78,32 +121,21 @@ export function composerMenu(candidats: Candidat[], demande: Demande, choisir: (
   const completes = reserve.filter((c) => c.complete)
   if (completes.length >= aChoisir) reserve = completes
   reserve = melanger(reserve, tirer)
+  const envie = new Map(reserve.map((c) => [c.id, tirer() * ENVIE_MAX]))
 
   const evaluer = (ids: string[]) => calculerAchats(ids.map((id) => parId.get(id)!), demande.personnes, choisir)
 
-  let menu = [...gardees, ...reserve.slice(0, aChoisir).map((c) => c.id)]
-  let achats = evaluer(menu)
-  let note = noter(achats, demande.budget)
+  // Départ « économe » : les recettes qui coûtent le moins seules, paquets entiers compris.
+  const prixSeule = new Map(reserve.map((c) => [c.id, evaluer([c.id]).total]))
+  const economes = [...reserve].sort((a, b) => prixSeule.get(a.id)! - prixSeule.get(b.id)!)
+  const departs = [economes.slice(0, aChoisir)]
+  for (let i = 0; i < DEPARTS_AU_HASARD; i++) departs.push(melanger(reserve, tirer).slice(0, aChoisir))
 
-  for (let tour = 0; tour < 4; tour++) {
-    let ameliore = false
-    for (let place = gardees.length; place < menu.length; place++) {
-      for (const candidat of reserve) {
-        if (menu.includes(candidat.id)) continue
-        const essai = [...menu]
-        essai[place] = candidat.id
-        const achatsEssai = evaluer(essai)
-        const noteEssai = noter(achatsEssai, demande.budget)
-        if (noteEssai < note - 1e-9) {
-          menu = essai
-          achats = achatsEssai
-          note = noteEssai
-          ameliore = true
-        }
-      }
-    }
-    if (!ameliore) break
+  let meilleur: ReturnType<typeof ameliorer> | null = null
+  for (const depart of departs) {
+    const essai = ameliorer([...gardees, ...depart.map((c) => c.id)], gardees.length, reserve, evaluer, demande.budget, envie)
+    if (!meilleur || essai.note < meilleur.note - 1e-9) meilleur = essai
   }
-
+  const { menu, achats } = meilleur!
   return { recettes: menu, achats, dansLeBudget: achats.total <= demande.budget + 1e-9 }
 }

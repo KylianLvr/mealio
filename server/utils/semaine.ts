@@ -1,0 +1,236 @@
+// La semaine : tes réglages (budget, personnes, repas, types, magasin), le
+// menu retenu et la liste de courses qui en découle. Tout est rangé dans la
+// table « reglages », sous une seule clé.
+import type { LigneAchat, ListeAchats } from './achats'
+import { calculerAchats } from './achats'
+import { type Base, type Magasin, MAGASINS, ecrireMagasinChoisi, ecrireReglage, lireMagasinChoisi, lireReglage } from './base'
+import { preparerChoix, lireLignesParRecette, listerRecettesChiffrees } from './chiffrage'
+import type { TypeRecette } from './hellofresh'
+import { type Candidat, composerMenu } from './menu'
+
+export const TYPES: TypeRecette[] = ['rapide', 'classique', 'longue']
+
+export interface Reglages {
+  budget: number
+  personnes: number
+  repas: number
+  /** Types acceptés ; vide = tous. */
+  types: TypeRecette[]
+  magasin: Magasin
+}
+
+export interface EtatSemaine {
+  reglages: Reglages
+  /** Identifiants des recettes du menu, dans l'ordre des jours. */
+  menu: string[]
+  /** Recettes que tu as verrouillées : « Recomposer » ne les touche pas. */
+  verrouillees: string[]
+  /** Produits déjà cochés dans la liste de courses (« magasin|id »). */
+  coches: string[]
+  graine: number
+}
+
+export const REGLAGES_PAR_DEFAUT: Reglages = { budget: 60, personnes: 2, repas: 5, types: [], magasin: 'colruyt' }
+const CLE = 'semaine.etat'
+
+const borner = (valeur: unknown, min: number, max: number, defaut: number) => {
+  const nombre = Number(valeur)
+  return Number.isFinite(nombre) ? Math.min(max, Math.max(min, nombre)) : defaut
+}
+
+/** Remet des réglages venus de l'écran dans des bornes raisonnables. */
+export function normaliserReglages(entree: Partial<Record<keyof Reglages, unknown>> | null | undefined): Reglages {
+  const d = REGLAGES_PAR_DEFAUT
+  const types = Array.isArray(entree?.types) ? TYPES.filter((t) => (entree!.types as unknown[]).includes(t)) : d.types
+  return {
+    budget: Math.round(borner(entree?.budget, 5, 1000, d.budget) * 100) / 100,
+    personnes: Math.round(borner(entree?.personnes, 1, 12, d.personnes)),
+    repas: Math.round(borner(entree?.repas, 1, 14, d.repas)),
+    // Tous les types cochés revient à n'en filtrer aucun.
+    types: types.length === TYPES.length ? [] : types,
+    magasin: MAGASINS.find((m) => m === entree?.magasin) ?? d.magasin,
+  }
+}
+
+export function lireSemaine(base: Base): EtatSemaine {
+  let brut: any = null
+  try {
+    brut = JSON.parse(lireReglage(base, CLE) ?? 'null')
+  } catch {
+    brut = null
+  }
+  const liste = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+  return {
+    reglages: normaliserReglages({ ...brut?.reglages, magasin: lireMagasinChoisi(base) }),
+    menu: liste(brut?.menu),
+    verrouillees: liste(brut?.verrouillees),
+    coches: liste(brut?.coches),
+    graine: Number.isInteger(brut?.graine) ? brut.graine : 1,
+  }
+}
+
+export function enregistrerSemaine(base: Base, etat: EtatSemaine): void {
+  ecrireMagasinChoisi(base, etat.reglages.magasin)
+  ecrireReglage(base, CLE, JSON.stringify(etat))
+}
+
+/** Les recettes que le menu peut proposer, avec leurs lignes et le fait d'être complètes (tous les ingrédients ont un prix). */
+export function lireCandidats(base: Base, choisir = preparerChoix(base)): Candidat[] {
+  const lignes = lireLignesParRecette(base)
+  const recettes = base.prepare(
+    'select id, nom, portions, type from recettes where ingredients_lus_le is not null order by nom',
+  ).all() as { id: string, nom: string, portions: number | null, type: TypeRecette }[]
+  return recettes.map((r) => {
+    const sesLignes = lignes.get(r.id) ?? []
+    const complete = sesLignes.every((l) => {
+      if (l.quantite === null) return true
+      const choix = choisir(l.nom)
+      return choix.statut === 'placard' || choix.produit !== null
+    })
+    return { id: r.id, nom: r.nom, portions: r.portions ?? 2, lignes: sesLignes, type: r.type, complete }
+  })
+}
+
+/** Compose un nouveau menu en gardant les recettes verrouillées. Une nouvelle graine donne un autre tirage. */
+export function recomposer(base: Base, nouvelleGraine: number): EtatSemaine {
+  const etat = lireSemaine(base)
+  const choisir = preparerChoix(base)
+  const garder = etat.verrouillees.filter((id) => etat.menu.includes(id))
+  const resultat = composerMenu(lireCandidats(base, choisir), { ...etat.reglages, garder, graine: nouvelleGraine }, choisir)
+  const suivant = { ...etat, menu: resultat.recettes, verrouillees: garder, coches: [], graine: nouvelleGraine }
+  enregistrerSemaine(base, suivant)
+  return suivant
+}
+
+/** Remplace une recette du menu par la meilleure autre, sans toucher aux autres jours. */
+export function remplacer(base: Base, recetteId: string, graine: number): EtatSemaine {
+  const etat = lireSemaine(base)
+  const place = etat.menu.indexOf(recetteId)
+  if (place === -1) return etat
+  const choisir = preparerChoix(base)
+  const autres = etat.menu.filter((id) => id !== recetteId)
+  const resultat = composerMenu(
+    lireCandidats(base, choisir),
+    { ...etat.reglages, repas: etat.menu.length, garder: autres, exclure: [recetteId], graine },
+    choisir,
+  )
+  const nouvelle = resultat.recettes.find((id) => !autres.includes(id))
+  const menu = [...etat.menu]
+  if (nouvelle) menu[place] = nouvelle
+  else menu.splice(place, 1)
+  const suivant = { ...etat, menu, verrouillees: etat.verrouillees.filter((id) => id !== recetteId) }
+  enregistrerSemaine(base, suivant)
+  return suivant
+}
+
+/** Les noms de rayon viennent des adresses Aldi, sans accents : on les remet. */
+const ACCENTS: Record<string, string> = {
+  cereales: 'céréales', legumes: 'légumes', oeufs: 'œufs', pates: 'pâtes', surgeles: 'surgelés', epices: 'épices',
+  vegetarien: 'végétarien', vegetalien: 'végétalien', prepares: 'préparés', biere: 'bière', the: 'thé', cafe: 'café',
+  petillants: 'pétillants', fin: 'fin', annee: 'année', special: 'spécial', boulangerie: 'boulangerie',
+}
+
+/** Le nom de rayon affiché dans la liste de courses. */
+export function libelleRayon(rayon: string | null): string {
+  const tete = (rayon ?? '').split('/')[0] ?? ''
+  if (tete === 'frais' || tete.startsWith('pommes-de-terre')) return 'Fruits et légumes'
+  if (!tete) return 'Autres'
+  const texte = tete.split('-').map((mot) => ACCENTS[mot] ?? mot).join(' ')
+  return texte.charAt(0).toUpperCase() + texte.slice(1)
+}
+
+const euros = (montant: number) => `${montant.toFixed(2).replace('.', ',')} €`
+
+/** Quantité lisible d'une ligne d'achat : « 2 × Crème (250 g) », « ≈ 360 g », « 3 pièces ». */
+export function quantiteLisible(ligne: LigneAchat): string {
+  if (ligne.paquets !== null) {
+    const etiquette = ligne.produit.conditionnement ? ` de ${ligne.produit.conditionnement}` : ''
+    return `${ligne.paquets} paquet${ligne.paquets > 1 ? 's' : ''}${etiquette}`
+  }
+  if (ligne.unite === 'kg') return ligne.besoin >= 1 ? `≈ ${ligne.besoin.toFixed(2).replace('.', ',')} kg` : `≈ ${Math.max(5, Math.round(ligne.besoin * 1000 / 5) * 5)} g`
+  if (ligne.unite === 'l') return ligne.besoin >= 1 ? `≈ ${ligne.besoin.toFixed(2).replace('.', ',')} l` : `≈ ${Math.max(5, Math.round(ligne.besoin * 1000 / 5) * 5)} ml`
+  const pieces = Math.ceil(ligne.besoin - 1e-9)
+  return `${pieces} pièce${pieces > 1 ? 's' : ''}`
+}
+
+const NOMS_MAGASINS: Record<Magasin, { nom: string, site: string }> = {
+  colruyt: { nom: 'Colruyt', site: 'colruyt.be (Collect&Go)' },
+  aldi: { nom: 'Aldi', site: 'aldi.be' },
+}
+
+/**
+ * Le texte à donner à une IA qui remplit ton panier. Il dit clairement qu'elle
+ * ne doit ni valider la commande ni payer : c'est toi qui le fais.
+ */
+export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: string[]): string {
+  const magasin = NOMS_MAGASINS[reglages.magasin]
+  const lignes = achats.lignes.map((l) => {
+    const marque = l.produit.marque ? ` (${l.produit.marque})` : ''
+    return `- ${l.produit.nom}${marque} : ${quantiteLisible(l)} — pour ${l.ingredients.join(', ')}`
+  })
+  const consignes = reglages.magasin === 'colruyt'
+    ? [
+        'Les noms viennent d\'Aldi : choisis chez Colruyt le produit équivalent le moins cher (marque Boni de préférence), dans un format proche.',
+        'Pour les fruits et légumes, prends la quantité indiquée ou le plus petit conditionnement qui la couvre.',
+      ]
+    : ['Prends exactement ces produits, ou le plus proche s\'il n\'est plus disponible.']
+  return [
+    `Remplis mon panier sur ${magasin.site} avec la liste ci-dessous.`,
+    '',
+    'Règles :',
+    ...consignes.map((c) => `- ${c}`),
+    '- Si un produit est introuvable, saute-le et note-le dans ton résumé.',
+    '- Ne valide PAS la commande et ne paie PAS : je vérifie et je paie moi-même.',
+    `- Budget visé : ${euros(reglages.budget)} (mon estimation : ${euros(achats.total)}). Préviens-moi si le panier dépasse le budget.`,
+    '',
+    `Menu (${recettes.length} repas pour ${reglages.personnes} personne${reglages.personnes > 1 ? 's' : ''}) : ${recettes.join(' ; ')}.`,
+    '',
+    'Liste :',
+    ...lignes,
+    ...(achats.placard.length ? ['', `Déjà à la maison, ne pas acheter : ${achats.placard.join(', ')}.`] : []),
+    ...(achats.manquants.length
+      ? ['', `À chercher en plus (je n'ai pas de prix) : ${[...new Set(achats.manquants.map((m) => m.ingredient))].join(', ')}.`]
+      : []),
+    '',
+    'À la fin, donne-moi le total du panier et la liste de ce que tu as remplacé ou sauté.',
+  ].join('\n')
+}
+
+/** Tout ce que l'écran de la semaine affiche. */
+export function vueSemaine(base: Base) {
+  const etat = lireSemaine(base)
+  const { personnes } = etat.reglages
+  const chiffrees = new Map(listerRecettesChiffrees(base, personnes).map((r) => [r.id, r]))
+  const menu = etat.menu.map((id) => chiffrees.get(id)).filter((r) => r !== undefined)
+
+  const choisir = preparerChoix(base)
+  const lignes = lireLignesParRecette(base)
+  const achats = calculerAchats(
+    menu.map((r) => ({ id: r.id, nom: r.nom, portions: r.portions ?? 2, lignes: lignes.get(r.id) ?? [] })),
+    personnes,
+    choisir,
+  )
+
+  // Anti-gaspillage : les produits que plusieurs recettes se partagent.
+  const partages = achats.lignes
+    .filter((l) => l.recettes.length > 1)
+    .map((l) => ({ produit: l.produit.nom, recettes: l.recettes }))
+
+  return {
+    reglages: etat.reglages,
+    verrouillees: etat.verrouillees.filter((id) => etat.menu.includes(id)),
+    coches: etat.coches,
+    menu: menu.map((r) => ({
+      id: r.id, nom: r.nom, sousTitre: r.sousTitre, image: r.image, url: r.url, minutes: r.minutes, type: r.type,
+      cout: r.cout,
+    })),
+    achats: {
+      ...achats,
+      lignes: achats.lignes.map((l) => ({
+        ...l, cle: `${l.produit.magasin}|${l.produit.id}`, rayon: libelleRayon(l.produit.rayon), quantite: quantiteLisible(l),
+      })),
+    },
+    partages,
+    export: texteExport(achats, etat.reglages, menu.map((r) => r.nom)),
+  }
+}

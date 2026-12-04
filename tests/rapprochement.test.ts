@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   type Produit, enregistrerFiche, enregistrerMenu, enregistrerProduits, listerIngredientsDistincts,
-  listerProduitsAvecPrix, mettreAuPlacard, ouvrirBase, retirerLien, semerEstimations, sortirDuPlacard, validerLien,
+  listerProduitsAvecPrix, mettreAuPlacard, ouvrirBase, retirerLien, semerEstimations, semerPlacard, sortirDuPlacard, validerLien,
 } from '../server/utils/base'
 import { ESTIMATIONS_DE_DEPART } from '../server/utils/frais'
 import { decouperIngredient } from '../server/utils/hellofresh'
@@ -47,6 +47,16 @@ describe('noter', () => {
     const croissant = noter(motsCles('Beurre'), motsCles('Croissant au beurre'))
     expect(beurre).toBeGreaterThan(croissant)
     expect(noter(motsCles('Tomate'), motsCles('Tomates'))).toBeGreaterThan(noter(motsCles('Tomate'), motsCles('Dés de tomates')))
+  })
+  test('« pâté » n\'est pas « pâte »', () => {
+    expect(motsCles('Pâte de curry jaune')).not.toContain(motsCles('Pâté')[0])
+    expect(motsCles('Poulet haché')).toEqual(motsCles('Haché de poulet').reverse())
+  })
+  test('un produit nommé d\'après autre chose est nettement moins bien noté', () => {
+    const vraie = noter(motsCles('Sauce de poisson'), motsCles('Sauce poisson'))
+    const filet = noter(motsCles('Sauce de poisson'), motsCles('Filet de poisson en sauce'))
+    expect(filet).toBeLessThan(0.55)
+    expect(vraie).toBeGreaterThan(filet)
   })
   test('un nom de produit plus long est moins bien noté', () => {
     const court = noter(motsCles('Huile d\'olive'), motsCles('Huile d\'olive'))
@@ -153,6 +163,20 @@ describe('base : estimations et liens', () => {
     validerLien(base, 'Oignon', 'estimation', 'oignon', maintenant)
     mettreAuPlacard(base, 'Oignon', maintenant)
     expect(listerIngredientsDistincts(base)[0]).toMatchObject({ auPlacard: true, lien: { id: 'oignon' } })
+  })
+
+  test('le placard de départ n\'est rangé qu\'une fois, et seulement ce que les recettes utilisent', () => {
+    const { base, maintenant } = baseAvecRecette()
+    expect(semerPlacard(base, ['Oignon', 'Sel'], maintenant)).toBe(1)
+    sortirDuPlacard(base, 'Oignon')
+    expect(semerPlacard(base, ['Oignon', 'Sel'], maintenant)).toBe(0)
+    expect(listerIngredientsDistincts(base).every((i) => !i.auPlacard)).toBe(true)
+  })
+
+  test('sans recettes, le placard de départ attend la première lecture', () => {
+    const base = ouvrirBase(':memory:')
+    expect(semerPlacard(base, ['Sel'], new Date())).toBe(0)
+    expect(base.prepare('select valeur from reglages where cle = \'placard.seme\'').get()).toBeUndefined()
   })
 
   test('refuse un lien vers un produit ou un ingrédient inconnu', () => {

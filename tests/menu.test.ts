@@ -18,6 +18,7 @@ const PRODUITS: Record<string, Produit> = {
   'Concentré': produit({ nom: 'Concentré', conditionnement: '70 g', prix: 0.5, rayon: 'conserves' }),
   'Saumon': produit({ nom: 'Saumon', conditionnement: '250 g', prix: 6, prixDeBase: 24, uniteDeBase: 'kg', rayon: 'poisson' }),
   'Riz': produit({ nom: 'Riz', conditionnement: '1 kg', prix: 2, prixDeBase: 2, uniteDeBase: 'kg', rayon: 'pates' }),
+  'Safran': produit({ nom: 'Safran', conditionnement: '100 g', prix: 30, prixDeBase: 300, uniteDeBase: 'kg', rayon: 'epices' }),
 }
 const AU_PLACARD = new Set(['Huile'])
 const PROVISOIRES = new Set(['Farfalle'])
@@ -110,10 +111,11 @@ describe('composerMenu', () => {
     expect(menu.dansLeBudget).toBe(true)
   })
 
-  test('préfère les recettes qui partagent leurs paquets', () => {
-    // pâtes + gratin utilisent tout le pot de crème : c'est la paire qui gaspille le moins.
+  test('évite une recette qui laisse presque tout un paquet cher', () => {
+    // 1 g de safran oblige à acheter une boîte de 30 € : la recette n'est jamais retenue.
+    const safran = recette('safran', [ligne(1, 'g', 'Safran'), ligne(150, 'g', 'Crème')])
     for (const graine of [1, 2, 3, 4, 5]) {
-      expect([...composerMenu(candidats, { ...demande, graine }, choisir).recettes].sort()).toEqual(['gratin', 'pates'])
+      expect(composerMenu([patesCreme, gratin, safran], { ...demande, budget: 100, graine }, choisir).recettes).not.toContain('safran')
     }
   })
 
@@ -145,6 +147,14 @@ describe('composerMenu', () => {
   test('n\'utilise une recette incomplète que s\'il n\'y a pas assez de recettes complètes', () => {
     expect(composerMenu(candidats, { ...demande, repas: 3 }, choisir).recettes).not.toContain('mystere')
     expect(composerMenu(candidats, { ...demande, repas: 4 }, choisir).recettes).toContain('mystere')
+  })
+
+  test('une autre graine donne un autre menu', () => {
+    // Huit recettes équivalentes (même produit, même gaspillage) : seule l'envie du jour les départage.
+    const pareilles = Array.from({ length: 8 }, (_, i) => recette(`r${i}`, [ligne(250, 'g', 'Saumon')]))
+    const menus = new Set([1, 2, 3, 4, 5, 6].map((graine) =>
+      [...composerMenu(pareilles, { ...demande, repas: 3, graine }, choisir).recettes].sort().join(',')))
+    expect(menus.size).toBeGreaterThan(1)
   })
 
   test('s\'il n\'y a pas assez de recettes, rend celles qui existent', () => {

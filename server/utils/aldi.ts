@@ -18,7 +18,7 @@ export interface Rayon {
   url: string
 }
 
-export type UniteDeBase = 'kg' | 'l' | 'pièce'
+export type UniteAldi = 'kg' | 'l' | 'pièce'
 
 export interface ProduitMagasin {
   id: string
@@ -30,7 +30,7 @@ export interface ProduitMagasin {
   prix: number | null
   /** Prix au kilo, au litre ou à la pièce, quand Aldi le donne. */
   prixDeBase: number | null
-  uniteDeBase: UniteDeBase | null
+  uniteDeBase: UniteAldi | null
 }
 
 /** Lit la page « tous les produits » et rend les sous-rayons à parcourir. */
@@ -46,7 +46,7 @@ export function extraireRayons(html: string): Rayon[] {
   return rayons.sort((a, b) => a.cle.localeCompare(b.cle))
 }
 
-const UNITES_DE_BASE: Record<string, UniteDeBase> = { 'par kg': 'kg', 'par l': 'l', 'par pce': 'pièce' }
+const UNITES_DE_BASE: Record<string, UniteAldi> = { 'par kg': 'kg', 'par l': 'l', 'par pce': 'pièce' }
 
 /** Lit la page d'un sous-rayon et rend ses produits. Une page sans produit rend une liste vide. */
 export function extraireProduits(html: string): ProduitMagasin[] {

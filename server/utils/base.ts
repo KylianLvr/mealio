@@ -454,3 +454,17 @@ export function validerLien(base: Base, ingredient: string, magasin: string, pro
 export function retirerLien(base: Base, ingredient: string): void {
   base.prepare('delete from liens where ingredient = ?').run(ingredient)
 }
+
+/**
+ * Range au placard, une seule fois (au premier lancement), les produits de base
+ * que presque tout le monde a déjà : sel, poivre, huiles, eau, sucre, farine.
+ * Seuls ceux que les recettes utilisent sont rangés. Tu peux les en sortir.
+ */
+export function semerPlacard(base: Base, noms: string[], maintenant: Date): number {
+  if (lireReglage(base, 'placard.seme')) return 0
+  let ranges = 0
+  for (const nom of noms) if (mettreAuPlacard(base, nom, maintenant)) ranges++
+  // On ne marque le placard comme semé qu'une fois des recettes connues, sinon rien n'aurait pu être rangé.
+  if (base.prepare('select 1 from ingredients limit 1').get()) ecrireReglage(base, 'placard.seme', maintenant.toISOString())
+  return ranges
+}

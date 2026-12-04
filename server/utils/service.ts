@@ -2,8 +2,8 @@
 // une seule fois et lance les actualisations (recettes, puis prix) en tâche de fond.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Base, ouvrirBase, semerEstimations } from './base'
-import { ESTIMATIONS_DE_DEPART } from './frais'
+import { type Base, ouvrirBase, semerEstimations, semerPlacard } from './base'
+import { ESTIMATIONS_DE_DEPART, PLACARD_DE_DEPART } from './frais'
 import { actualiserCatalogue, lireEtatCatalogue } from './catalogue'
 import { type Outils, actualiserReserve, doitActualiser, lireDerniereActualisation } from './reserve'
 
@@ -16,6 +16,7 @@ export function laBase(): Base {
     mkdirSync(dossier, { recursive: true })
     base = ouvrirBase(join(dossier, 'mealio.db'))
     semerEstimations(base, ESTIMATIONS_DE_DEPART, new Date())
+    semerPlacard(base, PLACARD_DE_DEPART, new Date())
   }
   return base
 }
@@ -73,6 +74,7 @@ export function lancerActualisation(forcer: boolean) {
     if (recettesDues) {
       const bilan = await actualiserReserve(laBase(), outilsPour('recettes'))
       avancement.nouvelles = bilan.nouvelles
+      semerPlacard(laBase(), PLACARD_DE_DEPART, new Date())
     }
     if (prixDus) await actualiserCatalogue(laBase(), outilsPour('prix'))
   }

@@ -23,7 +23,8 @@ export function motsCles(texte: string): string[] {
     .split(/[^\p{L}\p{N}]+/u)
     // Les petits mots sont écartés AVANT d'enlever les accents : « dés » (de tomate) n'est pas « des ».
     .filter((mot) => mot.length > 1 && !MOTS_VIDES.has(mot))
-    .map(sansAccents)
+    // Un « é » final est gardé à part : « pâté » n'est pas « pâte », ni « côté » « côte ».
+    .map((mot) => sansAccents(mot.replace(/é$/, 'ee')))
     .map((mot) => (mot.length > 3 ? mot.replace(/[sx]$/, '') : mot))
 }
 
@@ -46,8 +47,11 @@ export function noter(ingredient: string[], produit: string[]): number {
   if (trouve === 0) return 0
   const dansIngredient = new Set(ingredient)
   const communs = produit.filter((mot) => dansIngredient.has(mot)).length
-  const memeDebut = produit[0] === ingredient[0] ? 1 : 0.8
-  return (trouve / total) * (0.6 + 0.4 * (communs / produit.length)) * memeDebut
+  // Le nom d'un produit commence par ce qu'il est : « Filet de poisson en sauce » est un filet,
+  // pas une sauce. Même premier mot : rien ; premier mot présent ailleurs dans l'ingrédient : un peu
+  // moins bien ; premier mot étranger à l'ingrédient : nettement moins bien.
+  const debut = produit[0] === ingredient[0] ? 1 : dansIngredient.has(produit[0]!) ? 0.8 : 0.6
+  return (trouve / total) * (0.6 + 0.4 * (communs / produit.length)) * debut
 }
 
 export interface ProduitIndexe {

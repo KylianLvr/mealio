@@ -80,3 +80,11 @@ export const ESTIMATIONS_DE_DEPART: ProduitEstime[] = [
   auKilo('Sauge fraîche', 50),
   auKilo('Estragon frais', 50),
 ]
+
+/** Les produits de base rangés au placard au premier lancement (voir semerPlacard). */
+export const PLACARD_DE_DEPART = [
+  'Poivre et sel', 'Sel', 'Poivre',
+  'Huile d\'olive', 'Huile d\'olive vierge extra', 'Huile de tournesol',
+  'Eau', 'Eau pour la sauce', 'Eau pour le riz',
+  'Sucre', 'Farine',
+]

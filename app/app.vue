@@ -37,7 +37,8 @@ const dernierPassage = computed(() => {
     <header class="bandeau">
       <div class="logo">Mealio</div>
       <nav>
-        <NuxtLink to="/">Recettes</NuxtLink>
+        <NuxtLink to="/">Semaine</NuxtLink>
+        <NuxtLink to="/recettes">Recettes</NuxtLink>
         <NuxtLink to="/ingredients">Ingrédients</NuxtLink>
       </nav>
       <div class="etat">

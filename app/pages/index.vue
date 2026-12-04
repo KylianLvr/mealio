@@ -1,179 +1,352 @@
 <script setup lang="ts">
-// Écran de la réserve de recettes, avec le coût estimé de chacune. Les
-// réglages, le menu et la liste de courses viendront aux étapes suivantes.
+// L'écran principal (maquette B) : réglages et placard à gauche, menu de la
+// semaine au centre, liste de courses à droite, et l'export pour l'IA.
 type TypeRecette = 'rapide' | 'classique' | 'longue'
+type Magasin = 'colruyt' | 'aldi'
 
-const TYPES: { cle: TypeRecette, nom: string, detail: string }[] = [
-  { cle: 'rapide', nom: 'Rapides', detail: '20 min maximum' },
-  { cle: 'classique', nom: 'Classiques', detail: '25 à 35 min' },
-  { cle: 'longue', nom: 'Longues', detail: '40 min et plus' },
+interface Reglages { budget: number, personnes: number, repas: number, types: TypeRecette[], magasin: Magasin }
+interface Produit {
+  magasin: string, id: string, nom: string, marque: string | null, conditionnement: string | null,
+  prix: number | null, prixDeBase: number | null, uniteDeBase: string | null, poidsPieceG: number | null, prixCorrige: boolean
+}
+interface LigneAchat {
+  cle: string, rayon: string, quantite: string, produit: Produit, ingredients: string[], recettes: string[],
+  unite: string, paquets: number | null, cout: number, coutUtilise: number, fiabilite: string, provisoire: boolean
+}
+interface Vue {
+  reglages: Reglages
+  verrouillees: string[]
+  coches: string[]
+  menu: { id: string, nom: string, sousTitre: string | null, url: string, minutes: number | null, type: TypeRecette, cout: { total: number, manquants: number } }[]
+  achats: { lignes: LigneAchat[], total: number, totalUtilise: number, manquants: { recette: string, ingredient: string }[], placard: string[] }
+  partages: { produit: string, recettes: string[] }[]
+  export: string
+}
+
+const TYPES: { cle: TypeRecette, nom: string }[] = [
+  { cle: 'rapide', nom: 'Rapide' },
+  { cle: 'classique', nom: 'Classique' },
+  { cle: 'longue', nom: 'Longue' },
 ]
+const MAGASINS: { cle: Magasin, nom: string }[] = [
+  { cle: 'colruyt', nom: 'Colruyt' },
+  { cle: 'aldi', nom: 'Aldi' },
+]
+const JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
 
-const personnes = ref(2)
-const { data: recettes, refresh: relireRecettes } = await useFetch('/api/recettes', { query: { personnes } })
+const { data: vue } = await useFetch<Vue>('/api/semaine')
+const occupe = ref(false)
 
-// L'état de l'actualisation est tenu par le cadre commun (app.vue) :
-// pendant qu'elle avance, les nouvelles recettes apparaissent ici.
-const { data: etat } = useNuxtData<{ enCours: boolean, faits: number, semaine: string | null }>('reserve')
-watch(() => [etat.value?.enCours, etat.value?.faits], () => relireRecettes())
+/** Lance une action du serveur qui rend la vue à jour, en bloquant les boutons pendant ce temps. */
+async function agir(chemin: string, options: { method: 'POST' | 'PUT', body?: object }) {
+  occupe.value = true
+  try {
+    vue.value = await $fetch<Vue>(chemin, options)
+  } finally {
+    occupe.value = false
+  }
+}
 
-const typeChoisi = ref<TypeRecette | null>(null)
-const visibles = computed(() => (recettes.value ?? []).filter((r) => !typeChoisi.value || r.type === typeChoisi.value))
-const nombre = (type: TypeRecette) => (recettes.value ?? []).filter((r) => r.type === type).length
-
-const euros = (montant: number) => `${montant.toFixed(2).replace('.', ',')} €`
-
-const coutMoyen = computed(() => {
-  const liste = recettes.value ?? []
-  return liste.length ? liste.reduce((somme, r) => somme + r.cout.total, 0) / liste.length : 0
+// Les réglages se modifient dans une copie, enregistrée dès qu'elle change.
+const reglages = reactive<Reglages>({ ...(vue.value?.reglages ?? { budget: 60, personnes: 2, repas: 5, types: [], magasin: 'colruyt' }) })
+let minuteurReglages: ReturnType<typeof setTimeout> | undefined
+watch(reglages, () => {
+  clearTimeout(minuteurReglages)
+  minuteurReglages = setTimeout(() => agir('/api/semaine/reglages', { method: 'PUT', body: { ...reglages } }), 400)
 })
 
-interface Ligne {
-  brut: string
-  statut: 'valide' | 'provisoire' | 'placard' | 'manquant'
-  produit: { nom: string } | null
-  cout: number | null
-  fiabilite: 'ok' | 'approximatif' | null
+function basculerType(type: TypeRecette) {
+  const actifs = reglages.types.length ? reglages.types : TYPES.map((t) => t.cle)
+  const suivants = actifs.includes(type) ? actifs.filter((t) => t !== type) : [...actifs, type]
+  // Décocher tout n'a pas de sens : on revient alors à « tous les types ».
+  reglages.types = suivants.length === TYPES.length || suivants.length === 0 ? [] : suivants
+}
+const typeActif = (type: TypeRecette) => reglages.types.length === 0 || reglages.types.includes(type)
+
+const composer = () => agir('/api/semaine/composer', { method: 'POST' })
+const remplacer = (id: string) => agir('/api/semaine/remplacer', { method: 'POST', body: { id } })
+const verrouiller = (id: string, verrou: boolean) => agir('/api/semaine/verrouiller', { method: 'POST', body: { id, verrou } })
+
+async function cocher(cle: string, coche: boolean) {
+  if (!vue.value) return
+  vue.value.coches = coche ? [...vue.value.coches, cle] : vue.value.coches.filter((c) => c !== cle)
+  await $fetch('/api/semaine/cocher', { method: 'POST', body: { cle, coche } })
 }
 
-const ouverte = ref<string | null>(null)
-const lignes = ref<Ligne[]>([])
+const euros = (montant: number) => `${montant.toFixed(2).replace('.', ',')} €`
+const total = computed(() => vue.value?.achats.total ?? 0)
+const reste = computed(() => reglages.budget - total.value)
+const jauge = computed(() => Math.min(100, (total.value / Math.max(1, reglages.budget)) * 100))
+const nomMagasin = computed(() => MAGASINS.find((m) => m.cle === reglages.magasin)?.nom ?? '')
+const rayons = computed(() => {
+  const groupes = new Map<string, LigneAchat[]>()
+  for (const ligne of vue.value?.achats.lignes ?? []) groupes.set(ligne.rayon, [...(groupes.get(ligne.rayon) ?? []), ligne])
+  return [...groupes.entries()].sort(([a], [b]) => a.localeCompare(b))
+})
+const manquants = computed(() => [...new Set((vue.value?.achats.manquants ?? []).map((m) => m.ingredient))])
 
-async function charger(id: string) {
-  const detail = await $fetch<{ lignes: Ligne[] }>(`/api/recettes/${id}`, { query: { personnes: personnes.value } })
-  lignes.value = detail.lignes
+// Correction d'un prix ou d'un poids, directement depuis la liste.
+const correction = reactive({ cle: null as string | null, prix: '', poids: '', erreur: '' })
+
+function ouvrirCorrection(ligne: LigneAchat) {
+  const p = ligne.produit
+  Object.assign(correction, {
+    cle: ligne.cle,
+    prix: String((p.prixDeBase ?? p.prix ?? '')).replace('.', ','),
+    poids: p.poidsPieceG ? String(p.poidsPieceG) : '',
+    erreur: '',
+  })
 }
 
-async function basculer(id: string) {
-  if (ouverte.value === id) {
-    ouverte.value = null
-    return
+const unitePrix = (p: Produit) => (p.prixDeBase !== null && p.uniteDeBase ? `€ / ${p.uniteDeBase}` : '€ le paquet')
+
+async function enregistrerCorrection(ligne: LigneAchat, effacer = false) {
+  try {
+    await $fetch('/api/produits/corriger', {
+      method: 'POST',
+      body: {
+        magasin: ligne.produit.magasin, id: ligne.produit.id, ingredients: ligne.ingredients,
+        prix: effacer ? null : correction.prix || null,
+        poidsPieceG: effacer ? null : correction.poids || null,
+      },
+    })
+    correction.cle = null
+    vue.value = await $fetch<Vue>('/api/semaine')
+  } catch {
+    correction.erreur = 'Valeur invalide.'
   }
-  await charger(id)
-  ouverte.value = id
 }
 
-// Changer le nombre de personnes recalcule aussi le détail ouvert.
-watch(personnes, () => { if (ouverte.value) charger(ouverte.value) })
-
-const NOTES: Record<string, string> = { provisoire: 'à valider', placard: 'placard', manquant: 'sans prix' }
+// Export pour l'IA qui remplit le panier.
+const exportOuvert = ref(false)
+const copie = ref(false)
+async function copierExport() {
+  if (!vue.value) return
+  await navigator.clipboard.writeText(vue.value.export)
+  copie.value = true
+  setTimeout(() => (copie.value = false), 2500)
+}
 </script>
 
 <template>
-  <main>
-    <h1>Recettes</h1>
-    <p class="sous-titre">
-      La réserve dans laquelle le site piochera ton menu de la semaine. Les coûts sont des estimations :
-      ils deviennent fiables à mesure que tu valides les produits dans « Ingrédients ».
-    </p>
-
-    <div class="tuiles">
-      <div class="verre tuile sombre">
-        <div class="libelle">En réserve</div>
-        <div class="valeur">{{ recettes?.length ?? 0 }}</div>
-        <div class="note">Menu HelloFresh {{ etat?.semaine }}</div>
+  <main class="semaine">
+    <!-- Colonne de gauche : réglages et placard -->
+    <aside class="verre colonne">
+      <div class="titre">Réglages de la semaine</div>
+      <label class="champ">
+        <span>Budget max</span>
+        <span class="saisie"><input v-model.number="reglages.budget" type="number" min="5" step="5"> €</span>
+      </label>
+      <div class="champ">
+        <span>Personnes</span>
+        <span class="compteur">
+          <button :disabled="reglages.personnes <= 1" @click="reglages.personnes--">−</button>
+          <b>{{ reglages.personnes }}</b>
+          <button :disabled="reglages.personnes >= 12" @click="reglages.personnes++">+</button>
+        </span>
       </div>
-      <div class="verre tuile">
-        <div class="libelle">Coût moyen estimé</div>
-        <div class="valeur">{{ euros(coutMoyen) }}</div>
-        <div class="note">par recette, pour {{ personnes }} personne{{ personnes > 1 ? 's' : '' }}</div>
+      <div class="champ">
+        <span>Repas</span>
+        <span class="compteur">
+          <button :disabled="reglages.repas <= 1" @click="reglages.repas--">−</button>
+          <b>{{ reglages.repas }}</b>
+          <button :disabled="reglages.repas >= 14" @click="reglages.repas++">+</button>
+        </span>
       </div>
-      <div class="verre tuile">
-        <div class="libelle">Rapides</div>
-        <div class="valeur">{{ nombre('rapide') }}</div>
-        <div class="note">20 min maximum</div>
-      </div>
-      <div class="verre tuile">
-        <div class="libelle">Classiques et longues</div>
-        <div class="valeur">{{ nombre('classique') + nombre('longue') }}</div>
-        <div class="note">25 min et plus</div>
-      </div>
-    </div>
-
-    <div class="barre">
-      <div class="filtres">
-        <button class="filtre" :class="{ on: typeChoisi === null }" @click="typeChoisi = null">
-          Toutes
+      <div class="champ magasins">
+        <button v-for="m in MAGASINS" :key="m.cle" :class="{ on: reglages.magasin === m.cle }" @click="reglages.magasin = m.cle">
+          {{ m.nom }}
         </button>
-        <button
-          v-for="t in TYPES" :key="t.cle" class="filtre" :class="{ on: typeChoisi === t.cle }"
-          @click="typeChoisi = t.cle"
-        >
+      </div>
+
+      <div class="titre">Types de recettes</div>
+      <div class="types">
+        <button v-for="t in TYPES" :key="t.cle" class="type" :class="{ on: typeActif(t.cle) }" @click="basculerType(t.cle)">
           {{ t.nom }}
         </button>
       </div>
-      <div class="filtres personnes">
-        <button class="filtre" :disabled="personnes <= 1" @click="personnes--">
-          −
-        </button>
-        <span class="compte">{{ personnes }} personne{{ personnes > 1 ? 's' : '' }}</span>
-        <button class="filtre" :disabled="personnes >= 12" @click="personnes++">
-          +
-        </button>
-      </div>
-    </div>
 
-    <p v-if="!visibles.length" class="vide">
-      {{ etat?.enCours ? 'Les recettes arrivent au fur et à mesure…' : 'Aucune recette pour ce filtre.' }}
-    </p>
-
-    <div v-for="r in visibles" :key="r.id" class="verre ligne" :class="{ ouverte: ouverte === r.id }">
-      <button class="resume" @click="basculer(r.id)">
-        <span class="minutes">{{ r.minutes ?? '?' }}<small>min</small></span>
-        <span class="texte">
-          <span class="nom">{{ r.nom }}</span>
-          <span class="sous">{{ r.sousTitre }}</span>
-        </span>
-        <span class="etiquettes">
-          <span v-for="e in r.etiquettes.slice(0, 2)" :key="e" class="etiquette">{{ e }}</span>
-        </span>
-        <span class="cout">
-          <span class="prix">≈ {{ euros(r.cout.total) }}</span>
-          <span class="gris">
-            {{ r.cout.manquants ? `${r.cout.manquants} sans prix` : `${euros(r.cout.total / personnes)} / pers.` }}
-          </span>
-        </span>
+      <button class="btn large" :disabled="occupe" @click="composer">
+        {{ vue?.menu.length ? 'Recomposer le menu' : 'Composer mon menu' }}
       </button>
-      <div v-if="ouverte === r.id" class="detail">
-        <div class="titre">Pour {{ personnes }} personne{{ personnes > 1 ? 's' : '' }} · quantités HelloFresh pour {{ r.portions }}</div>
-        <div v-for="l in lignes" :key="l.brut" class="ingredient">
-          <span>{{ l.brut }}</span>
-          <span class="gris produit">{{ l.produit?.nom ?? '' }}</span>
-          <span v-if="NOTES[l.statut]" class="badge" :class="l.statut">{{ NOTES[l.statut] }}</span>
-          <span v-else-if="l.fiabilite === 'approximatif'" class="badge">approximatif</span>
-          <span class="montant">{{ l.cout === null ? '—' : euros(l.cout) }}</span>
-        </div>
-        <a :href="r.url" target="_blank" rel="noopener">Voir la recette sur HelloFresh ↗</a>
+      <p class="aide">Les recettes verrouillées 🔒 restent en place.</p>
+
+      <div class="titre">Mon placard</div>
+      <p v-if="vue?.achats.placard.length" class="placard">
+        <span v-for="p in vue.achats.placard" :key="p">✓ {{ p }}</span>
+      </p>
+      <p v-else class="aide">
+        Rien pour ce menu. Range au placard ce que tu as toujours depuis <NuxtLink to="/ingredients">Ingrédients</NuxtLink>.
+      </p>
+    </aside>
+
+    <!-- Centre : le menu -->
+    <section class="centre">
+      <h1>Menu de la semaine</h1>
+      <div class="budget">
+        <div class="gros">{{ euros(total) }} <small>/ {{ euros(reglages.budget) }}</small></div>
+        <div class="barre"><i :class="{ trop: reste < 0 }" :style="{ width: `${jauge}%` }" /></div>
+        <span class="badge">prix {{ reglages.magasin === 'aldi' ? 'Aldi' : 'estimés (base Aldi)' }}</span>
       </div>
-    </div>
+      <p class="aide resume">
+        <template v-if="reste >= 0">Il te reste <b>{{ euros(reste) }}</b>.</template>
+        <template v-else><b class="alerte">Budget dépassé de {{ euros(-reste) }}</b> : recompose, ou monte le budget.</template>
+        Paquets entiers comptés ; {{ euros(Math.max(0, total - (vue?.achats.totalUtilise ?? 0))) }} restera dans les paquets entamés.
+      </p>
+
+      <p v-if="!vue?.menu.length" class="vide">
+        Règle ta semaine à gauche, puis « Composer mon menu ».
+      </p>
+
+      <div v-for="(r, i) in vue?.menu" :key="r.id" class="verre jour" :class="{ verrou: vue?.verrouillees.includes(r.id) }">
+        <span class="nom-jour">{{ JOURS[i % 7] }}</span>
+        <div class="texte">
+          <a class="nom" :href="r.url" target="_blank" rel="noopener">{{ r.nom }}</a>
+          <span class="sous">{{ r.sousTitre }}</span>
+        </div>
+        <span class="gris">{{ r.minutes ?? '?' }} min</span>
+        <div class="droite">
+          <span class="prix">≈ {{ euros(r.cout.total) }}</span>
+          <span v-if="r.cout.manquants" class="gris">{{ r.cout.manquants }} sans prix</span>
+        </div>
+        <div class="actions">
+          <button
+            class="icone" :title="vue?.verrouillees.includes(r.id) ? 'Déverrouiller' : 'Verrouiller'" :disabled="occupe"
+            @click="verrouiller(r.id, !vue?.verrouillees.includes(r.id))"
+          >
+            {{ vue?.verrouillees.includes(r.id) ? '🔒' : '🔓' }}
+          </button>
+          <button class="lien" :disabled="occupe || vue?.verrouillees.includes(r.id)" @click="remplacer(r.id)">
+            Remplacer
+          </button>
+        </div>
+      </div>
+
+      <div v-if="vue?.partages.length" class="astuce">
+        <b>Anti-gaspillage :</b>
+        {{ vue.partages.slice(0, 5).map((p) => `${p.produit} (${p.recettes.length} recettes)`).join(' · ') }}
+        servent à plusieurs repas : les paquets entamés sont réutilisés.
+      </div>
+      <div v-if="manquants.length" class="astuce rouge">
+        <b>Sans prix, non comptés :</b> {{ manquants.join(', ') }}. Relie-les dans <NuxtLink to="/ingredients">Ingrédients</NuxtLink>.
+      </div>
+    </section>
+
+    <!-- Colonne de droite : la liste de courses -->
+    <aside class="verre colonne liste">
+      <div class="entete">
+        <div>
+          <h2>Liste de courses</h2>
+          <span class="gris">{{ vue?.achats.lignes.length ?? 0 }} produits · {{ nomMagasin }}</span>
+        </div>
+      </div>
+
+      <template v-for="[rayon, lignes] in rayons" :key="rayon">
+        <div class="titre">{{ rayon }}</div>
+        <div v-for="l in lignes" :key="l.cle" class="article" :class="{ coche: vue?.coches.includes(l.cle) }">
+          <input type="checkbox" :checked="vue?.coches.includes(l.cle)" @change="cocher(l.cle, ($event.target as HTMLInputElement).checked)">
+          <div class="texte">
+            <span class="nom-produit">{{ l.produit.nom }}</span>
+            <span class="gris">{{ l.quantite }}<template v-if="l.provisoire"> · à valider</template></span>
+          </div>
+          <button class="cout" title="Corriger le prix" @click="correction.cle === l.cle ? (correction.cle = null) : ouvrirCorrection(l)">
+            {{ euros(l.cout) }}<small v-if="l.produit.prixCorrige">✎</small>
+          </button>
+          <form v-if="correction.cle === l.cle" class="correction" @submit.prevent="enregistrerCorrection(l)">
+            <label>Ton prix {{ nomMagasin }}
+              <span class="saisie"><input v-model="correction.prix" inputmode="decimal" autofocus> {{ unitePrix(l.produit) }}</span>
+            </label>
+            <label v-if="l.produit.uniteDeBase === 'kg' && l.produit.magasin === 'estimation'">Poids d'une pièce
+              <span class="saisie"><input v-model="correction.poids" inputmode="numeric"> g</span>
+            </label>
+            <span v-if="correction.erreur" class="alerte">{{ correction.erreur }}</span>
+            <span class="boutons">
+              <button class="btn petit" type="submit">Enregistrer</button>
+              <button v-if="l.produit.prixCorrige" class="lien" type="button" @click="enregistrerCorrection(l, true)">Revenir au prix lu</button>
+            </span>
+          </form>
+        </div>
+      </template>
+      <p v-if="!vue?.achats.lignes.length" class="aide">La liste apparaît quand le menu est composé.</p>
+
+      <template v-if="vue?.achats.lignes.length">
+        <button class="btn large" @click="copierExport">
+          {{ copie ? 'Copié ✓' : 'Copier pour l\'IA qui remplit mon panier' }}
+        </button>
+        <button class="lien" @click="exportOuvert = !exportOuvert">
+          {{ exportOuvert ? 'Masquer le texte' : 'Voir le texte' }}
+        </button>
+        <textarea v-if="exportOuvert" readonly :value="vue.export" />
+      </template>
+    </aside>
   </main>
 </template>
 
 <style scoped>
-.barre { display: flex; justify-content: space-between; align-items: flex-start; }
-.personnes .filtre { font-weight: 800; padding: 6px 12px; }
-.personnes .filtre:disabled { opacity: .3; cursor: default; }
-.compte { padding: 6px 10px; font-size: 13.5px; font-weight: 600; min-width: 104px; text-align: center; }
-.ligne { margin-bottom: 8px; transition: transform .15s, background .15s; }
-.ligne:hover { transform: translateY(-1px); background: rgba(255, 255, 255, .09); }
-.ligne.ouverte { background: var(--sombre); border-color: rgba(255, 90, 54, .6); }
-.resume { display: grid; grid-template-columns: 62px 1fr auto 120px; align-items: center; gap: 14px; width: 100%; padding: 12px 18px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.minutes { font-weight: 800; font-size: 20px; letter-spacing: -.5px; color: var(--accent); }
-.minutes small { font-size: 11px; font-weight: 500; margin-left: 3px; color: var(--texte-pale); }
+.semaine { display: grid; grid-template-columns: 270px 1fr 370px; gap: 18px; align-items: start; }
+.colonne { padding: 18px; position: sticky; top: 16px; }
+.titre { font-size: 11.5px; text-transform: uppercase; letter-spacing: 1.4px; color: var(--texte-pale); margin: 18px 0 8px; }
+.colonne > .titre:first-child { margin-top: 0; }
+.champ { display: flex; justify-content: space-between; align-items: center; background: rgba(0, 0, 0, .28); border: 1px solid var(--bord); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; }
+.saisie { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+.saisie input { width: 64px; background: transparent; border: 0; color: inherit; font: inherit; font-weight: 700; font-size: 16px; text-align: right; }
+.saisie input:focus { outline: none; }
+.compteur { display: inline-flex; align-items: center; gap: 10px; }
+.compteur b { font-size: 16px; min-width: 18px; text-align: center; }
+.compteur button { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--bord); background: var(--verre); color: inherit; cursor: pointer; font-weight: 800; }
+.compteur button:disabled { opacity: .3; cursor: default; }
+.magasins { padding: 4px; gap: 4px; }
+.magasins button { flex: 1; border: 0; border-radius: 9px; padding: 7px; background: transparent; color: var(--texte-doux); font: inherit; font-weight: 600; cursor: pointer; }
+.magasins button.on { background: var(--accent); color: #111; font-weight: 800; }
+.types { display: flex; flex-wrap: wrap; gap: 6px; }
+.type { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--bord); background: transparent; color: var(--texte-doux); font: inherit; font-size: 13.5px; cursor: pointer; }
+.type.on { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 700; }
+.btn.large { display: block; width: 100%; margin-top: 18px; padding: 12px; }
+.btn.petit { padding: 6px 12px; font-size: 12.5px; }
+.aide { color: var(--texte-pale); font-size: 12.5px; margin: 8px 0 0; }
+.aide a, .astuce a { color: var(--accent); }
+.placard { display: flex; flex-direction: column; gap: 3px; color: var(--texte-doux); font-size: 13.5px; margin: 0; }
+
+.centre h1 { margin: 4px 0 10px; }
+.budget { display: flex; align-items: center; gap: 16px; }
+.gros { font-size: 38px; font-weight: 800; letter-spacing: -1.5px; white-space: nowrap; }
+.gros small { font-size: 16px; color: var(--texte-pale); font-weight: 500; letter-spacing: 0; }
+.barre { flex: 1; height: 8px; background: rgba(255, 255, 255, .08); border-radius: 99px; overflow: hidden; }
+.barre i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--prix)); border-radius: 99px; transition: width .3s; }
+.barre i.trop { background: #ff4d4d; }
+.badge { font-size: 12px; color: var(--prix); border: 1px solid rgba(255, 176, 58, .4); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+.resume { margin: 6px 0 16px; font-size: 13px; }
+.resume b { color: var(--texte); }
+.alerte { color: #ff8a70 !important; }
+.jour { display: grid; grid-template-columns: 46px 1fr 60px 100px 130px; align-items: center; gap: 12px; padding: 13px 16px; margin-bottom: 9px; transition: transform .15s; }
+.jour:hover { transform: translateY(-1px); }
+.jour.verrou { border-color: rgba(255, 176, 58, .45); }
+.nom-jour { font-weight: 800; color: var(--accent); font-size: 13px; letter-spacing: 1px; text-transform: uppercase; }
 .texte { min-width: 0; }
-.nom { display: block; font-weight: 600; font-size: 15.5px; }
-.sous { display: block; color: var(--texte-doux); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.etiquettes { display: flex; gap: 6px; }
-.etiquette { background: rgba(255, 255, 255, .07); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--texte-doux); white-space: nowrap; }
-.cout { text-align: right; }
-.cout .prix { display: block; font-weight: 700; font-size: 16px; color: var(--prix); }
-.detail { padding: 2px 18px 18px 94px; }
-.titre { font-size: 11.5px; text-transform: uppercase; letter-spacing: 1.4px; color: var(--texte-pale); margin-bottom: 8px; }
-.ingredient { display: grid; grid-template-columns: minmax(220px, 1.1fr) 1fr auto 70px; gap: 12px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, .05); }
-.produit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.montant { text-align: right; font-weight: 600; }
-.badge { font-size: 11.5px; color: var(--prix); border: 1px solid rgba(255, 176, 58, .4); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
-.badge.placard { color: var(--ok); border-color: rgba(155, 231, 176, .4); }
-.badge.manquant { color: #ff8a70; border-color: rgba(255, 138, 112, .45); }
-a { display: inline-block; margin-top: 12px; color: var(--accent); font-weight: 600; text-decoration: none; }
+.nom { display: block; font-weight: 650; font-size: 15px; color: inherit; text-decoration: none; }
+.nom:hover { text-decoration: underline; text-underline-offset: 3px; }
+.sous { display: block; color: var(--texte-pale); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.droite { text-align: right; }
+.prix { display: block; font-weight: 800; color: var(--prix); }
+.actions { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+.icone { background: none; border: 0; cursor: pointer; font-size: 15px; padding: 4px; }
+.lien { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; padding: 4px 6px; }
+.lien:disabled { opacity: .35; cursor: default; }
+.astuce { border-left: 3px solid var(--prix); background: rgba(255, 176, 58, .07); padding: 11px 14px; border-radius: 0 10px 10px 0; color: #e9d7b0; font-size: 13.5px; margin-top: 14px; }
+.astuce.rouge { border-left-color: #ff8a70; background: rgba(255, 138, 112, .07); color: #f3c6bb; }
+
+.liste h2 { font-size: 17px; margin: 0; }
+.article { display: grid; grid-template-columns: 18px 1fr auto; gap: 9px; align-items: start; padding: 5px 0; }
+.article input[type="checkbox"] { margin-top: 3px; accent-color: var(--accent); }
+.article.coche .texte { opacity: .4; text-decoration: line-through; }
+.nom-produit { display: block; font-size: 14px; }
+.article .gris { font-size: 12px; }
+.cout { background: none; border: 0; color: inherit; font: inherit; font-weight: 600; cursor: pointer; padding: 0; white-space: nowrap; }
+.cout:hover { color: var(--prix); }
+.cout small { color: var(--prix); margin-left: 3px; }
+.correction { grid-column: 2 / 4; display: flex; flex-direction: column; gap: 6px; background: rgba(0, 0, 0, .3); border: 1px solid var(--bord); border-radius: 12px; padding: 10px; font-size: 12.5px; color: var(--texte-doux); }
+.correction label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.correction .saisie input { width: 60px; font-size: 14px; border-bottom: 1px solid var(--bord); }
+.boutons { display: flex; align-items: center; gap: 6px; }
+textarea { width: 100%; height: 260px; margin-top: 8px; background: rgba(0, 0, 0, .35); color: var(--texte-doux); border: 1px solid var(--bord); border-radius: 12px; padding: 10px; font: 12px/1.5 ui-monospace, Menlo, monospace; resize: vertical; }
 </style>
