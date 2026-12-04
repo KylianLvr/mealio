@@ -36,6 +36,83 @@ export interface FicheRecette {
   /** Nombre de personnes pour lequel les quantités sont données. */
   portions: number
   ingredients: Ingredient[]
+  /** Le contenu de la fiche (étapes, photos, nutrition…), quand la page le fournit. */
+  details: DetailsRecette | null
+}
+
+export interface EtapeRecette {
+  numero: number
+  /** Texte de l'étape, une consigne par ligne. */
+  consignes: string[]
+  /** Chemins des photos de l'étape sur le service d'images HelloFresh. */
+  photos: string[]
+}
+
+export interface DetailsRecette {
+  etapes: EtapeRecette[]
+  /** Photo de chaque ingrédient, par nom, et s'il est livré par HelloFresh (sinon : « à avoir chez soi »). */
+  ingredients: { nom: string, photo: string | null, livre: boolean }[]
+  /** Valeurs pour une portion. */
+  nutrition: { nom: string, valeur: number, unite: string }[]
+  allergenes: string[]
+  ustensiles: string[]
+  difficulte: number | null
+}
+
+/** Retire les balises HTML et les entités courantes d'un texte d'étape. */
+export function texteSansHtml(html: string): string {
+  return html
+    .replace(/<\s*br\s*\/?>|<\/?p[^>]*>|<\/li>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    // « &amp; » d'abord : HelloFresh échappe parfois deux fois (« &amp;#39; »).
+    .replace(/&amp;/g, '&')
+    .replace(/&#39;|&apos;/g, '\'').replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+}
+
+/** Lit le contenu complet d'une fiche dans les données embarquées de la page (bloc __NEXT_DATA__). */
+export function extraireDetails(html: string, nomRecette?: string): DetailsRecette | null {
+  const bloc = /<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/s.exec(html)
+  if (!bloc) return null
+  let donnees: unknown
+  try {
+    donnees = JSON.parse(bloc[1]!)
+  } catch {
+    return null
+  }
+  const candidates: any[] = []
+  const parcourir = (o: any) => {
+    if (Array.isArray(o)) o.forEach(parcourir)
+    else if (o && typeof o === 'object') {
+      if (Array.isArray(o.steps) && Array.isArray(o.ingredients) && o.ingredients.length && Array.isArray(o.yields)) candidates.push(o)
+      Object.values(o).forEach(parcourir)
+    }
+  }
+  parcourir(donnees)
+  const r = candidates.find((c) => !nomRecette || c.name === nomRecette) ?? candidates[0]
+  if (!r) return null
+
+  const noms = (liste: unknown) => (Array.isArray(liste) ? liste.map((x: any) => x?.name).filter((n: unknown): n is string => typeof n === 'string' && n.length > 0) : [])
+  return {
+    etapes: [...r.steps]
+      .sort((a: any, b: any) => (a?.index ?? 0) - (b?.index ?? 0))
+      .map((e: any, i: number) => ({
+        numero: typeof e?.index === 'number' ? e.index : i + 1,
+        consignes: texteSansHtml(String(e?.instructionsHTML ?? e?.instructions ?? ''))
+          .split('\n').map((l) => l.trim()).filter(Boolean),
+        photos: (Array.isArray(e?.images) ? e.images : []).map((im: any) => im?.path ?? im?.link).filter((c: unknown): c is string => typeof c === 'string'),
+      }))
+      .filter((e: EtapeRecette) => e.consignes.length > 0),
+    ingredients: r.ingredients
+      .filter((i: any) => typeof i?.name === 'string')
+      .map((i: any) => ({ nom: i.name.trim(), photo: typeof i.imagePath === 'string' ? i.imagePath : null, livre: i.shipped !== false })),
+    nutrition: (Array.isArray(r.nutrition) ? r.nutrition : [])
+      .filter((n: any) => typeof n?.name === 'string' && typeof n?.amount === 'number')
+      .map((n: any) => ({ nom: n.name, valeur: n.amount, unite: String(n.unit ?? '') })),
+    allergenes: [...new Set(noms(r.allergens))],
+    ustensiles: [...new Set(noms(r.utensils))],
+    difficulte: typeof r.difficulty === 'number' ? r.difficulty : null,
+  }
 }
 
 /** « PT25M » → 25, « PT1H10M » → 70. */
@@ -147,6 +224,7 @@ export function extraireFiche(html: string): FicheRecette | null {
     return {
       portions: lirePortions(recette.recipeYield),
       ingredients: lignes.filter((l) => typeof l === 'string').map(decouperIngredient),
+      details: extraireDetails(html, typeof recette.name === 'string' ? recette.name : undefined),
     }
   }
   return null

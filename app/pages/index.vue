@@ -34,6 +34,7 @@ const budget = computed(() => vue.value?.reglages.budget ?? 0)
 const remplissage = computed(() => Math.min(100, (total.value / Math.max(1, budget.value)) * 100))
 const depasse = computed(() => total.value > budget.value)
 const parametres = useState('mealio-parametres', () => false)
+const ouverte = ref<string | null>(null)
 </script>
 
 <template>
@@ -69,18 +70,18 @@ const parametres = useState('mealio-parametres', () => false)
 
       <div class="grille">
         <article v-for="(r, i) in vue.menu" :key="r.id" class="carte" :class="{ verrou: verrouillee(r.id) }">
-          <div class="photo">
+          <div class="photo cliquable" @click="ouverte = r.id">
             <img v-if="photo(r.image)" :src="photo(r.image)!" :alt="r.nom" loading="lazy">
             <span class="pastille jour">{{ JOURS[i % 7] }}</span>
             <button
               class="pastille cadenas" :title="verrouillee(r.id) ? 'Gardée : clique pour libérer' : 'Garder cette recette'"
-              :disabled="occupe" @click="agir('/api/semaine/verrouiller', { id: r.id, verrou: !verrouillee(r.id) })"
+              :disabled="occupe" @click.stop="agir('/api/semaine/verrouiller', { id: r.id, verrou: !verrouillee(r.id) })"
             >
               {{ verrouillee(r.id) ? '♥' : '♡' }}
             </button>
           </div>
           <div class="corps">
-            <h3 class="nom"><a :href="r.url" target="_blank" rel="noopener">{{ r.nom }}</a></h3>
+            <h3 class="nom cliquable" @click="ouverte = r.id">{{ r.nom }}</h3>
             <span class="sous">{{ r.sousTitre }}</span>
             <div class="infos">
               <span>⏱ {{ r.minutes ?? '?' }} min</span>
@@ -94,6 +95,8 @@ const parametres = useState('mealio-parametres', () => false)
         </article>
       </div>
     </template>
+
+    <FicheRecette v-if="ouverte" :id="ouverte" :personnes="vue?.reglages.personnes ?? 2" @fermer="ouverte = null" />
   </main>
 </template>
 
@@ -117,7 +120,7 @@ const parametres = useState('mealio-parametres', () => false)
 .cadenas { top: 10px; right: 10px; border: 0; cursor: pointer; font-size: 17px; width: 36px; height: 36px; padding: 0; color: var(--orange); }
 .cadenas:disabled { cursor: default; }
 .carte.verrou { box-shadow: 0 0 0 2.5px var(--vert), var(--ombre); }
-.nom a { color: inherit; text-decoration: none; }
-.nom a:hover { color: var(--vert-fonce); }
+.cliquable { cursor: pointer; }
+h3.cliquable:hover { color: var(--vert-fonce); }
 .changer { align-self: flex-start; margin-top: auto; font-size: 13.5px; color: var(--texte-doux); }
 </style>

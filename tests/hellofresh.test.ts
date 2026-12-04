@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  decouperIngredient, extraireFiche, extraireMenu, minutesDepuisDuree, typeDeRecette,
+  decouperIngredient, extraireDetails, extraireFiche, extraireMenu, minutesDepuisDuree, texteSansHtml, typeDeRecette,
 } from '../server/utils/hellofresh'
 
 describe('minutesDepuisDuree', () => {
@@ -148,5 +148,58 @@ describe('extraireFiche', () => {
     expect(extraireFiche('<html></html>')).toBeNull()
     expect(extraireFiche(pageRecette({ '@type': 'Recipe', 'recipeIngredient': [] }))).toBeNull()
     expect(extraireFiche(pageRecette({ '@type': 'WebPage' }))).toBeNull()
+  })
+})
+
+describe('extraireDetails', () => {
+  const recette = {
+    name: 'Farfalle crémeuses',
+    difficulty: 2,
+    yields: [{ yields: 2 }],
+    steps: [
+      { index: 2, instructionsHTML: '<ul><li>Ajoutez la crème.</li><li>Servez&nbsp;chaud.</li></ul>', images: [{ path: '/abc/step-2.jpg' }] },
+      { index: 1, instructionsHTML: '<p>Émincez l&#39;oignon.</p>', images: [] },
+      { index: 3, instructionsHTML: '   ', images: [] },
+    ],
+    ingredients: [
+      { name: 'Oignon', imagePath: '/ingredient/oignon.png', shipped: true },
+      { name: 'Huile d\'olive', imagePath: null, shipped: false },
+    ],
+    nutrition: [{ name: 'Calories', amount: 476, unit: 'kcal' }, { name: 'Protéines', amount: 21.5, unit: 'g' }, { name: 'Vide' }],
+    allergens: [{ name: 'Lait (contient du lactose)' }, { name: 'Lait (contient du lactose)' }],
+    utensils: [{ name: 'Casserole' }, { name: 'Poêle' }],
+  }
+  const page = (r: unknown) => `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { a: [r] } } })}</script>`
+
+  test('lit étapes, photos, nutrition, allergènes et ustensiles', () => {
+    const details = extraireDetails(page(recette), 'Farfalle crémeuses')!
+    expect(details.etapes).toEqual([
+      { numero: 1, consignes: ['Émincez l\'oignon.'], photos: [] },
+      { numero: 2, consignes: ['Ajoutez la crème.', 'Servez chaud.'], photos: ['/abc/step-2.jpg'] },
+    ])
+    expect(details.ingredients).toEqual([
+      { nom: 'Oignon', photo: '/ingredient/oignon.png', livre: true },
+      { nom: 'Huile d\'olive', photo: null, livre: false },
+    ])
+    expect(details.nutrition).toEqual([{ nom: 'Calories', valeur: 476, unite: 'kcal' }, { nom: 'Protéines', valeur: 21.5, unite: 'g' }])
+    expect(details.allergenes).toEqual(['Lait (contient du lactose)'])
+    expect(details.ustensiles).toEqual(['Casserole', 'Poêle'])
+    expect(details.difficulte).toBe(2)
+  })
+
+  test('choisit la recette du bon nom quand la page en contient plusieurs', () => {
+    const autre = { ...recette, name: 'Autre', difficulty: 3 }
+    const html = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ x: [autre, recette] })}</script>`
+    expect(extraireDetails(html, 'Farfalle crémeuses')!.difficulte).toBe(2)
+  })
+
+  test('rend null sans données embarquées', () => {
+    expect(extraireDetails('<html></html>')).toBeNull()
+    expect(extraireDetails('<script id="__NEXT_DATA__">{pas du json</script>')).toBeNull()
+  })
+
+  test('texteSansHtml garde une ligne par consigne', () => {
+    expect(texteSansHtml('a<br>b</p>c &amp; d')).toBe('a\nb\nc & d')
+    expect(texteSansHtml('fin.<p>Conseil: L&amp;#39;oignon')).toBe('fin.\nConseil: L\'oignon')
   })
 })

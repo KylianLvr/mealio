@@ -130,6 +130,9 @@ export interface Choix {
 export interface LigneChiffree {
   brut: string
   nom: string
+  /** Quantité adaptée au nombre de personnes demandé. */
+  quantite: number | null
+  unite: string | null
   statut: Statut
   produit: Produit | null
   cout: number | null
@@ -161,17 +164,19 @@ export function chiffrerRecette(
   let incertains = 0
   const chiffrees = lignes.map((ligne): LigneChiffree => {
     const { statut, produit } = choisir(ligne.nom)
-    if (statut === 'placard') return { brut: ligne.brut, nom: ligne.nom, statut, produit: null, cout: 0, fiabilite: 'ok' }
+    const quantite = ligne.quantite === null ? null : ligne.quantite * facteur
+    const base = { brut: ligne.brut, nom: ligne.nom, quantite, unite: ligne.unite }
+    if (statut === 'placard') return { ...base, statut, produit: null, cout: 0, fiabilite: 'ok' }
 
-    const resultat = produit ? coutLigne({ quantite: ligne.quantite === null ? null : ligne.quantite * facteur, unite: ligne.unite }, produit) : null
+    const resultat = produit ? coutLigne({ quantite, unite: ligne.unite }, produit) : null
     if (!resultat) {
       // Sans quantité (« à votre convenance »), l'absence de produit ne fausse pas le total.
       if (ligne.quantite !== null) manquants++
-      return { brut: ligne.brut, nom: ligne.nom, statut: 'manquant', produit: null, cout: null, fiabilite: null }
+      return { ...base, statut: 'manquant', produit: null, cout: null, fiabilite: null }
     }
     total += resultat.cout
     if (resultat.cout > 0 && (statut === 'provisoire' || resultat.fiabilite === 'approximatif')) incertains++
-    return { brut: ligne.brut, nom: ligne.nom, statut, produit, cout: auCentime(resultat.cout), fiabilite: resultat.fiabilite }
+    return { ...base, statut, produit, cout: auCentime(resultat.cout), fiabilite: resultat.fiabilite }
   })
   return { total: auCentime(total), manquants, incertains, lignes: chiffrees }
 }

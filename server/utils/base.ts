@@ -2,7 +2,7 @@
 // « node:sqlite » est fourni d'origine par Node et par Bun, rien à installer.
 import { DatabaseSync } from 'node:sqlite'
 import type { ProduitMagasin } from './aldi'
-import type { FicheRecette, Menu, TypeRecette } from './hellofresh'
+import type { DetailsRecette, FicheRecette, Menu, TypeRecette } from './hellofresh'
 
 export type Base = DatabaseSync
 
@@ -112,7 +112,12 @@ const SCHEMA_V5 = `
   alter table liens_v5 rename to liens;
 `
 
-const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5]
+/** Version 6 : le contenu complet de la fiche (étapes, photos, nutrition, allergènes, ustensiles), en JSON. */
+const SCHEMA_V6 = `
+  alter table recettes add column details text;
+`
+
+const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6]
 
 /** Ouvre la base (« :memory: » pour les tests) et l'amène à la dernière version. */
 export function ouvrirBase(chemin: string): Base {
@@ -164,9 +169,20 @@ export function enregistrerMenu(base: Base, menu: Menu): number {
   return nouvelles
 }
 
-/** Les recettes dont la fiche (ingrédients) n'a pas encore été lue. */
+/** Les recettes dont la fiche n'a pas encore été lue, ou lue avant qu'on en garde le contenu complet. */
 export function recettesSansIngredients(base: Base): { id: string, url: string }[] {
-  return base.prepare('select id, url from recettes where ingredients_lus_le is null order by nom').all() as any
+  return base.prepare('select id, url from recettes where ingredients_lus_le is null or details is null order by nom').all() as any
+}
+
+/** Le contenu complet d'une fiche, s'il a été lu. */
+export function lireDetails(base: Base, recetteId: string): DetailsRecette | null {
+  const ligne = base.prepare('select details from recettes where id = ?').get(recetteId) as { details: string | null } | undefined
+  if (!ligne?.details) return null
+  try {
+    return JSON.parse(ligne.details)
+  } catch {
+    return null
+  }
 }
 
 /** Enregistre les ingrédients d'une recette, en remplaçant les anciens. */
@@ -180,8 +196,9 @@ export function enregistrerFiche(base: Base, recetteId: string, fiche: FicheRece
     fiche.ingredients.forEach((i, position) => {
       ajouter.run(recetteId, position, i.brut, i.quantite, i.unite, i.nom)
     })
-    base.prepare('update recettes set portions = ?, ingredients_lus_le = ? where id = ?')
-      .run(fiche.portions, maintenant.toISOString(), recetteId)
+    // Une fiche sans contenu complet est notée '{}' : elle ne sera pas relue en boucle.
+    base.prepare('update recettes set portions = ?, ingredients_lus_le = ?, details = ? where id = ?')
+      .run(fiche.portions, maintenant.toISOString(), JSON.stringify(fiche.details ?? {}), recetteId)
     base.exec('commit')
   } catch (erreur) {
     base.exec('rollback')
