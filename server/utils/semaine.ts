@@ -238,6 +238,7 @@ export function vueSemaine(base: Base) {
     coches: etat.coches,
     menu: menu.map((r) => ({
       id: r.id, nom: r.nom, sousTitre: r.sousTitre, image: r.image, url: r.url, minutes: r.minutes, type: r.type,
+      etiquettes: r.etiquettes,
       cout: r.cout,
     })),
     achats: {

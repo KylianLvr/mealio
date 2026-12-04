@@ -1,9 +1,13 @@
 <script setup lang="ts">
-// Le cadre commun à tous les écrans : fond, grand panneau en verre, navigation
-// et actualisation hebdomadaire (recettes HelloFresh, puis prix Aldi).
+// Le cadre commun : bandeau en verre clair, navigation, fenêtre ⚙ Paramètres,
+// et l'actualisation hebdomadaire (recettes HelloFresh, puis prix).
 useHead({ title: 'Mealio', htmlAttrs: { lang: 'fr' } })
 
 const { data: etat, refresh: relireEtat } = await useFetch('/api/reserve', { key: 'reserve' })
+
+/** Augmente quand les réglages changent : les écrans s'en servent pour se recharger. */
+const version = useState('mealio-version', () => 0)
+const parametresOuverts = useState('mealio-parametres', () => false)
 
 async function actualiser(forcer: boolean) {
   etat.value = await $fetch('/api/reserve/actualiser', { method: 'POST', body: { forcer } })
@@ -11,11 +15,17 @@ async function actualiser(forcer: boolean) {
 }
 
 let minuteur: ReturnType<typeof setTimeout> | undefined
+let etaitEnCours = false
 
 /** Tant que l'actualisation tourne, on relit son avancement toutes les deux secondes. */
 function suivre() {
   clearTimeout(minuteur)
-  if (!etat.value?.enCours) return
+  if (!etat.value?.enCours) {
+    if (etaitEnCours) version.value++
+    etaitEnCours = false
+    return
+  }
+  etaitEnCours = true
   minuteur = setTimeout(async () => {
     await relireEtat()
     suivre()
@@ -25,106 +35,116 @@ function suivre() {
 // À l'ouverture du site : le serveur n'actualise que ce qui n'a pas encore été fait cette semaine.
 onMounted(() => actualiser(false))
 onBeforeUnmount(() => clearTimeout(minuteur))
-
-const dernierPassage = computed(() => {
-  const date = etat.value?.derniereActualisation
-  return date ? new Date(date).toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long' }) : null
-})
+provide('actualiser', actualiser)
 </script>
 
 <template>
-  <div class="panneau">
+  <div>
     <header class="bandeau">
-      <div class="logo">Mealio</div>
+      <NuxtLink to="/" class="logo">mealio</NuxtLink>
       <nav>
-        <NuxtLink to="/">Semaine</NuxtLink>
+        <NuxtLink to="/">Menu</NuxtLink>
         <NuxtLink to="/recettes">Recettes</NuxtLink>
-        <NuxtLink to="/ingredients">Ingrédients</NuxtLink>
+        <NuxtLink to="/courses">Courses</NuxtLink>
       </nav>
-      <div class="etat">
-        <template v-if="etat?.enCours">
-          {{ { prix: 'Lecture des prix Aldi…', delhaize: 'Lecture des prix Delhaize…' }[etat.etape as string] ?? 'Lecture du menu HelloFresh…' }}
-          <b v-if="etat.total">{{ etat.faits }} / {{ etat.total }} {{ { prix: 'rayons', delhaize: 'recherches' }[etat.etape as string] ?? 'recettes' }}</b>
-        </template>
-        <template v-else-if="etat?.erreur">
-          <span class="erreur">Actualisation impossible : {{ etat.erreur }}</span>
-        </template>
-        <template v-else-if="dernierPassage">
-          Menu {{ etat?.semaine }} · actualisé {{ dernierPassage }}
-        </template>
-      </div>
-      <button class="btn" :disabled="etat?.enCours" @click="actualiser(true)">
-        Actualiser
+      <span v-if="etat?.enCours" class="maj"><i class="point" /> Mise à jour {{ etat.total ? `${etat.faits}/${etat.total}` : '…' }}</span>
+      <button class="engrenage" title="Paramètres" @click="parametresOuverts = true">
+        ⚙
       </button>
     </header>
     <NuxtPage />
+    <Parametres v-if="parametresOuverts" @fermer="parametresOuverts = false; version++" />
   </div>
 </template>
 
 <style>
-/* Style « glassy dashboard » aux couleurs sombres : des panneaux en verre dépoli
-   posés sur un fond noir traversé de lueurs orange et ambre. */
+/* Thème clair et frais : fond crème, vert feuille, orange pour les prix, un peu de verre dépoli. */
 :root {
-  --texte: rgba(255, 255, 255, .94);
-  --texte-doux: rgba(255, 255, 255, .6);
-  --texte-pale: rgba(255, 255, 255, .38);
-  --verre: rgba(255, 255, 255, .055);
-  --verre-fort: rgba(255, 255, 255, .12);
-  --bord: rgba(255, 255, 255, .1);
-  --sombre: rgba(8, 9, 10, .72);
-  --accent: #ff5a36;
-  --prix: #ffb03a;
-  --ok: #9be7b0;
+  --fond: #f6f4ee;
+  --carte: #ffffff;
+  --texte: #1d2a1f;
+  --texte-doux: #5f6d60;
+  --texte-pale: #93a093;
+  --vert: #2f8f4e;
+  --vert-fonce: #1f6b39;
+  --vert-clair: #e5f2e1;
+  --orange: #e2742b;
+  --bord: rgba(29, 42, 31, .09);
+  --ombre: 0 1px 2px rgba(29, 42, 31, .06), 0 8px 24px rgba(29, 42, 31, .07);
+  --verre: rgba(255, 255, 255, .68);
+  /* Noms gardés pour les écrans qui les utilisent encore. */
+  --accent: var(--vert);
+  --prix: var(--orange);
+  --ok: var(--vert);
+  --sombre: var(--vert-clair);
+  --verre-fort: rgba(255, 255, 255, .9);
 }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; background: #0c0d0f; color: var(--texte); font: 14.5px/1.45 -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif; }
-/* Le fond : de grandes lueurs très floues, qui ne bougent pas quand on défile. */
+body { margin: 0; min-height: 100vh; background: var(--fond); color: var(--texte); font: 15px/1.45 -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif; }
+/* Le fond : quelques taches de couleur très floues, vert tendre et pêche. */
 body::before {
-  content: ""; position: fixed; inset: -12%; z-index: -1; filter: blur(70px);
+  content: ""; position: fixed; inset: -10%; z-index: -1; filter: blur(80px); opacity: .75;
   background:
-    radial-gradient(30% 38% at 10% 12%, rgba(255, 90, 54, .55) 0%, transparent 70%),
-    radial-gradient(26% 34% at 90% 8%, rgba(255, 176, 58, .38) 0%, transparent 70%),
-    radial-gradient(34% 42% at 62% 55%, rgba(122, 44, 28, .5) 0%, transparent 72%),
-    radial-gradient(36% 46% at 16% 96%, rgba(255, 138, 60, .28) 0%, transparent 70%),
-    radial-gradient(40% 50% at 92% 92%, rgba(60, 64, 72, .6) 0%, transparent 70%),
-    #0c0d0f;
+    radial-gradient(30% 35% at 8% 10%, #cfe8c4 0%, transparent 70%),
+    radial-gradient(28% 32% at 92% 6%, #ffe1c7 0%, transparent 70%),
+    radial-gradient(36% 40% at 85% 85%, #d8ecd0 0%, transparent 70%),
+    radial-gradient(30% 34% at 10% 90%, #fbe9d6 0%, transparent 70%);
 }
-main { padding: 6px 28px 40px; }
-h1 { font-size: 26px; font-weight: 650; letter-spacing: -.5px; margin: 0; }
-.sous-titre { color: var(--texte-doux); margin: 2px 0 18px; max-width: 780px; }
+main { max-width: 1180px; margin: 0 auto; padding: 22px 28px 60px; }
+h1 { font-size: 34px; font-weight: 800; letter-spacing: -1px; margin: 0; line-height: 1.1; }
+.sous-titre { color: var(--texte-doux); margin: 6px 0 22px; }
+.verre { background: var(--verre); border: 1px solid rgba(255, 255, 255, .8); border-radius: 18px; backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: var(--ombre); }
 
-/* Une carte en verre : fond translucide, flou de ce qui est derrière, bord clair très fin. */
-.verre { background: var(--verre); border: 1px solid var(--bord); border-radius: 18px; backdrop-filter: blur(22px) saturate(1.3); -webkit-backdrop-filter: blur(22px) saturate(1.3); }
+.btn { background: var(--vert); color: #fff; font: inherit; font-weight: 700; font-size: 14.5px; border: 0; border-radius: 999px; padding: 11px 20px; cursor: pointer; transition: background .15s, transform .15s; }
+.btn:hover:not(:disabled) { background: var(--vert-fonce); transform: translateY(-1px); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.clair { background: var(--carte); color: var(--vert-fonce); box-shadow: inset 0 0 0 1.5px var(--vert); }
+.btn.clair:hover:not(:disabled) { background: var(--vert-clair); }
 
-/* Les tuiles de chiffres en haut de chaque écran ; la première est plus sombre, avec son chiffre en orange. */
-.tuiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
-.tuile { padding: 14px 18px; }
-.tuile.sombre { background: var(--sombre); }
-.tuile.sombre .valeur { color: var(--accent); }
-.tuile .libelle { font-size: 12.5px; color: var(--texte-doux); }
-.tuile .valeur { font-size: 24px; font-weight: 700; letter-spacing: -.5px; margin: 2px 0; }
-.tuile .note { font-size: 12px; color: var(--texte-pale); }
+.filtres { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.filtre { padding: 8px 16px; border-radius: 999px; border: 0; background: var(--carte); color: var(--texte-doux); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: inset 0 0 0 1px var(--bord); }
+.filtre.on { background: var(--vert); color: #fff; box-shadow: none; }
 
-.btn { background: var(--accent); color: #111; font: inherit; font-weight: 800; font-size: 13.5px; border: 0; border-radius: 999px; padding: 9px 18px; cursor: pointer; transition: transform .15s, opacity .15s; }
-.btn:hover:not(:disabled) { transform: translateY(-1px); }
-.btn:disabled { opacity: .4; cursor: default; }
-
-.filtres { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 16px; border-radius: 999px; background: var(--verre); border: 1px solid var(--bord); }
-.filtre { padding: 6px 14px; border-radius: 999px; border: 0; background: transparent; color: var(--texte-doux); font: inherit; font-size: 13.5px; cursor: pointer; }
-.filtre.on { background: var(--accent); color: #111; font-weight: 700; }
+/* Grille de cartes photo, façon site de box repas. */
+.grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 22px; }
+.carte { background: var(--carte); border-radius: 16px; overflow: hidden; box-shadow: var(--ombre); display: flex; flex-direction: column; transition: transform .2s, box-shadow .2s; }
+.carte:hover { transform: translateY(-3px); box-shadow: 0 2px 4px rgba(29, 42, 31, .06), 0 16px 36px rgba(29, 42, 31, .12); }
+.carte .photo { position: relative; aspect-ratio: 4 / 3; background: var(--vert-clair); }
+.carte .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.carte .pastille { position: absolute; background: rgba(255, 255, 255, .92); backdrop-filter: blur(6px); border-radius: 999px; padding: 5px 11px; font-size: 13px; font-weight: 700; }
+.carte .corps { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.carte .nom { font-size: 18px; font-weight: 800; letter-spacing: -.3px; line-height: 1.22; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.carte .sous { color: var(--texte-doux); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.carte .infos { display: flex; align-items: center; gap: 14px; font-size: 14px; color: var(--texte-doux); margin-top: 4px; }
+.carte .infos .prix { color: var(--orange); font-weight: 800; }
+.etiquette { display: inline-block; background: #f1efe7; color: var(--texte); border-radius: 6px; padding: 4px 10px; font-size: 13px; }
 
 .vide { color: var(--texte-doux); padding: 30px 4px; }
 .gris { color: var(--texte-doux); font-size: 13px; }
+.lien { background: none; border: 0; color: var(--vert-fonce); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; padding: 4px 0; }
+.lien:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lien:disabled { opacity: .4; cursor: default; text-decoration: none; }
+
+/* Tuiles de chiffres (écran Produits). */
+.tuiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+.tuile { padding: 14px 18px; background: var(--carte); border-radius: 14px; box-shadow: var(--ombre); }
+.tuile.sombre { background: var(--vert); color: #fff; }
+.tuile.sombre .libelle, .tuile.sombre .note { color: rgba(255, 255, 255, .8); }
+.tuile .libelle { font-size: 12.5px; color: var(--texte-doux); }
+.tuile .valeur { font-size: 24px; font-weight: 800; margin: 2px 0; }
+.tuile .note { font-size: 12px; color: var(--texte-pale); }
 </style>
 
 <style scoped>
-.panneau { margin: 18px; min-height: calc(100vh - 36px); border-radius: 30px; background: rgba(23, 25, 28, .5); border: 1px solid var(--bord); backdrop-filter: blur(36px) saturate(1.3); -webkit-backdrop-filter: blur(36px) saturate(1.3); box-shadow: 0 30px 80px rgba(0, 0, 0, .45); }
-.bandeau { display: flex; align-items: center; gap: 22px; padding: 18px 28px; }
-.logo { font-weight: 800; font-size: 17px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); }
-nav { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--verre); border: 1px solid var(--bord); }
-nav a { color: var(--texte-doux); text-decoration: none; padding: 7px 16px; border-radius: 999px; font-weight: 600; font-size: 13.5px; }
-nav a.router-link-exact-active { color: var(--texte); background: var(--verre-fort); box-shadow: inset 0 0 0 1px var(--bord); }
-.etat { flex: 1; color: var(--texte-doux); text-align: right; font-size: 13.5px; }
-.etat b { color: var(--prix); margin-left: 8px; }
-.erreur { color: #ff8a70; }
+.bandeau { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 26px; padding: 12px 28px; background: rgba(246, 244, 238, .72); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); border-bottom: 1px solid var(--bord); }
+.logo { font-weight: 900; font-size: 24px; letter-spacing: -1px; color: var(--vert); text-decoration: none; }
+nav { display: flex; gap: 4px; flex: 1; }
+nav a { color: var(--texte-doux); text-decoration: none; padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 15px; }
+nav a:hover { color: var(--texte); }
+nav a.router-link-exact-active { color: var(--vert-fonce); background: var(--vert-clair); }
+.maj { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--texte-doux); }
+.point { width: 8px; height: 8px; border-radius: 50%; background: var(--vert); animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+.engrenage { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--carte); box-shadow: var(--ombre); font-size: 20px; cursor: pointer; color: var(--texte-doux); transition: transform .3s; }
+.engrenage:hover { transform: rotate(45deg); color: var(--vert); }
 </style>

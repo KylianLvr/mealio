@@ -32,7 +32,7 @@ Plan validé le 4 décembre 2026. Toutes les étapes sont faites. Delhaize a ét
 | Coût d'une recette | Part réellement utilisée de chaque produit |
 | Variété | Une part de hasard (jusqu'à 5 € par recette) fait qu'un nouveau clic donne un autre menu |
 | Placard | Sel, poivre, huiles, eau, sucre et farine y sont rangés au premier lancement ; le reste se range depuis l'écran Ingrédients |
-| Écran | Style « glassy dashboard » aux couleurs sombres : verre dépoli, fond noir à lueurs orange, accent orange, prix en ambre. Disposition de la maquette B (`docs/maquettes/`) |
+| Écran | Inspiré de HelloFresh et des sites de box repas : grandes cartes photo, peu de texte. Thème clair vert frais (crème, vert feuille, prix en orange) avec un léger verre dépoli. Navigation : Menu, Recettes, Courses ; tous les réglages (semaine, magasin, types, placard) dans la fenêtre ⚙ Paramètres |
 | Git | Tout sur la branche principale, un commit par étape vérifiée |
 | Technologie | Nuxt 4, Bun, SQLite (`node:sqlite`, rien à installer) |
 | Tests | Uniquement la logique (quantités, budget, composition), jamais l'interface |

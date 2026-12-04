@@ -87,7 +87,7 @@ async function chercher() {
 
 <template>
   <main>
-    <h1>Ingrédients</h1>
+    <h1>Mes produits</h1>
     <p class="sous-titre">
       Choisis le produit qui correspond à chaque ingrédient, ou range-le au placard si tu l'as toujours à la maison.
       Les prix viennent {{ etat?.magasin === 'delhaize' ? 'de Delhaize' : 'd\'Aldi' }} ; ceux marqués « estimation » ne sont pas lus en magasin.
@@ -191,22 +191,20 @@ async function chercher() {
 </template>
 
 <style scoped>
-.ligne { display: grid; grid-template-columns: 250px 1fr; gap: 6px 18px; padding: 12px 18px; margin-bottom: 8px; }
-.ingredient .nom { display: block; font-weight: 600; font-size: 15.5px; }
+.ligne { display: grid; grid-template-columns: 250px 1fr; gap: 6px 18px; padding: 14px 18px; margin-bottom: 10px; }
+.ingredient .nom { display: block; font-weight: 700; font-size: 15.5px; }
 .choix { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.produit { display: inline-flex; align-items: baseline; gap: 8px; background: rgba(255, 255, 255, .07); border: 1px solid var(--bord); border-radius: 12px; padding: 7px 12px; color: inherit; font: inherit; text-align: left; transition: transform .15s, background .15s, border-color .15s; }
+.produit { display: inline-flex; align-items: baseline; gap: 8px; background: #fff; border: 1.5px solid var(--bord); border-radius: 12px; padding: 7px 12px; color: inherit; font: inherit; font-size: 14px; text-align: left; transition: transform .15s, border-color .15s; }
 button.produit { cursor: pointer; }
-button.produit:hover { background: rgba(255, 255, 255, .13); border-color: var(--accent); transform: translateY(-1px); }
-.produit.relie { background: var(--sombre); border-color: rgba(155, 231, 176, .5); }
-.produit.placard { background: var(--sombre); color: var(--texte-doux); }
+button.produit:hover { border-color: var(--vert); transform: translateY(-1px); }
+.produit.relie { background: var(--vert-clair); border-color: var(--vert); }
+.produit.placard { background: #f1efe7; color: var(--texte-doux); }
 .nom-produit { font-weight: 600; }
-.prix { font-weight: 700; color: var(--prix); white-space: nowrap; }
-.badge { font-size: 11.5px; color: var(--prix); border: 1px solid rgba(255, 176, 58, .45); border-radius: 999px; padding: 1px 8px; }
-.lien { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; padding: 4px 6px; }
-.lien:hover { text-decoration: underline; text-underline-offset: 3px; }
+.prix { font-weight: 800; color: var(--orange); white-space: nowrap; }
+.badge { font-size: 11.5px; color: var(--orange); border: 1px solid rgba(226, 116, 43, .45); border-radius: 999px; padding: 1px 8px; }
+.lien { font-size: 13.5px; padding: 4px 6px; }
 .recherche { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.recherche input { flex: 0 0 300px; background: rgba(0, 0, 0, .35); border: 1px solid var(--bord); border-radius: 999px; padding: 9px 16px; color: inherit; font: inherit; }
-.recherche input::placeholder { color: var(--texte-pale); }
-.recherche input:focus { outline: none; border-color: var(--accent); }
+.recherche input { flex: 0 0 300px; background: #fff; border: 1.5px solid var(--bord); border-radius: 999px; padding: 9px 16px; font: inherit; }
+.recherche input:focus { outline: none; border-color: var(--vert); }
 .resultats { flex-basis: 100%; }
 </style>
