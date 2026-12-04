@@ -10,9 +10,10 @@ import { actualiserCatalogue, actualiserCatalogueDelhaize } from '../server/util
 import { ESTIMATIONS_DE_DEPART, PLACARD_DE_DEPART } from '../server/utils/frais'
 import { type Outils, actualiserReserve } from '../server/utils/reserve'
 
-const projet = join(import.meta.dir, '..')
-mkdirSync(join(projet, 'data'), { recursive: true })
-const base = ouvrirBase(join(projet, 'data', 'mealio.db'))
+// Même dossier de données que le site : MEALIO_DONNEES, sinon « data » à côté du projet.
+const donnees = process.env.MEALIO_DONNEES || join(import.meta.dir, '..', 'data')
+mkdirSync(donnees, { recursive: true })
+const base = ouvrirBase(join(donnees, 'mealio.db'))
 semerEstimations(base, ESTIMATIONS_DE_DEPART, new Date())
 
 const outils: Outils = {

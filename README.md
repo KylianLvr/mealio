@@ -20,19 +20,27 @@ Autres détails : fiche recette complète (ingrédients, étapes en photos, nutr
 
 Mealio n'est pas un site en ligne : il s'installe **sur ton ordinateur** et tourne en local. Tes menus, ton budget et ton placard restent chez toi.
 
-### Sur Mac, en une commande
+### Sur Mac
 
-Ouvre le Terminal et colle :
+**Le plus simple :** télécharge `Mealio-Mac.pkg` depuis la page [Releases](https://github.com/KylianLvr/mealio/releases) et double-clique dessus. L'app **Mealio** arrive dans Applications (Mac Apple Silicon et Intel, macOS 13 ou plus récent). Tout est inclus, rien d'autre à installer.
+
+> Le paquet n'est pas signé par Apple : si macOS refuse de l'ouvrir, fais un clic droit dessus › **Ouvrir**, ou va dans *Réglages Système › Confidentialité et sécurité* › **Ouvrir quand même**.
+
+**Ou en une commande** dans le Terminal :
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/KylianLvr/mealio/master/scripts/installer.sh | bash
 ```
 
-Le script installe [Bun](https://bun.sh) si besoin, place Mealio dans `~/Mealio`, ajoute l'app **Mealio** dans Applications et une mise à jour automatique des recettes chaque dimanche à 19 h. Ensuite, un clic sur l'app ouvre Mealio dans ton navigateur. Pour mettre à jour, relance la même commande : tes données sont gardées.
+Dans les deux cas : un clic sur l'app ouvre Mealio dans ton navigateur, et les recettes se mettent à jour seules chaque dimanche à 19 h. Tes données sont rangées dans `~/Library/Application Support/Mealio` (version .pkg) ou `~/Mealio/data` (version commande).
 
 ### Sur Windows
 
-Télécharge `Mealio-Windows.zip` depuis la page [Releases](https://github.com/KylianLvr/mealio/releases), extrais-le et double-clique sur **Installer Mealio**. Une icône Mealio apparaît sur le bureau. (Si Windows affiche « Windows a protégé votre ordinateur » : *Informations complémentaires* › *Exécuter quand même*.)
+Télécharge `Mealio-Windows-Setup.exe` depuis la page [Releases](https://github.com/KylianLvr/mealio/releases) et lance-le. Il s'installe sans droits administrateur, avec une icône sur le bureau, une entrée dans le menu Démarrer et la mise à jour du dimanche soir. Tes données vont dans `%LOCALAPPDATA%\Mealio`.
+
+> L'installateur n'est pas signé : si Windows affiche « Windows a protégé votre ordinateur », clique sur *Informations complémentaires* › **Exécuter quand même**.
+
+Une version zip (`Mealio-Windows.zip`, qui télécharge Bun pendant l'installation) est aussi disponible.
 
 ### Pour développer
 
@@ -44,7 +52,7 @@ bun run dev      # http://localhost:3000
 bun test         # tests de la logique
 ```
 
-`./scripts/faire-zip-windows.sh` fabrique le zip Windows.
+`./scripts/faire-installateurs.sh` fabrique le .pkg et le .exe (moteur Bun embarqué ; demande NSIS : `brew install makensis`). `./scripts/faire-zip-windows.sh` fabrique le zip Windows.
 
 Au premier lancement, Mealio lit le menu HelloFresh et les prix Aldi : compte quelques minutes.
 

@@ -12,10 +12,16 @@ import { type Outils, actualiserReserve, doitActualiser, lireDerniereActualisati
 
 let base: Base | null = null
 
-/** La base du site : le fichier data/mealio.db, créé au premier lancement. */
+/**
+ * Le dossier des données : MEALIO_DONNEES s'il est donné (l'app installée y met
+ * le dossier standard du système), sinon « data » dans le dossier courant.
+ */
+export const dossierDonnees = () => process.env.MEALIO_DONNEES || join(process.cwd(), 'data')
+
+/** La base du site : le fichier mealio.db du dossier des données, créé au premier lancement. */
 export function laBase(): Base {
   if (!base) {
-    const dossier = join(process.cwd(), 'data')
+    const dossier = dossierDonnees()
     mkdirSync(dossier, { recursive: true })
     base = ouvrirBase(join(dossier, 'mealio.db'))
     semerEstimations(base, ESTIMATIONS_DE_DEPART, new Date())
