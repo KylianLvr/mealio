@@ -44,6 +44,9 @@ export function motsCles(texte: string): string[] {
  */
 export function noter(ingredient: string[], produit: string[]): number {
   if (ingredient.length === 0 || produit.length === 0) return 0
+  if (produit.length === 1 && GENERIQUES.has(produit[0]!) && ingredient.length > 1) return 0
+  // Une sauce, une huile, un vinaigre : le produit doit en être un (« Filet de poisson en sauce » n'est pas une sauce).
+  if (['sauce', 'huile', 'vinaigre'].includes(ingredient[0]!) && produit[0] !== ingredient[0]) return 0
   const dansProduit = new Set(produit)
   let trouve = 0
   let total = 0
@@ -96,6 +99,11 @@ const NOTE_MINIMALE = 0.34
 const SYNONYMES: [RegExp, string][] = [
   [/fromage (à|a) la grecque|fromage grec\b/i, 'Feta'],
   [/\bdemi-glace\b/i, 'Bouillon'],
+  [/^sauce pesto\b/i, 'Pesto'],
+  // Les sauces asiatiques qu'Aldi n'a pas : sa sauce pour wok est la plus proche.
+  [/^sauce (teriyaki|bulgogi|vietnamienne|de poisson|hoisin|d'huître|au miel et gingembre|asiatique)\b/i, 'Sauce pour wok'],
+  [/^sauce (au )?chili\b|^sauce chili douce/i, 'Sauce aigre-douce'],
+  [/^sauce (à la |aux )?cacahu[eè]tes?\b|^sauce satay/i, 'Beurre de cacahuètes'],
 ]
 
 /** Le nom à chercher pour un ingrédient, une fois ses synonymes appliqués. */
@@ -109,13 +117,22 @@ export function seContredisent(ingredient: string[], produit: string[]): boolean
   return p1 !== undefined && p2 !== undefined && !produit.includes(p1) && !ingredient.includes(p2)
 }
 
-/** « Salami sans ail » n'est pas de l'ail : le produit exclut ce que l'ingrédient demande. */
+/** Viandes rares et chères qu'on ne prend que si la recette les demande : un « steak » n'est pas du cerf. */
+const GIBIER = new Set(['cerf', 'faon', 'biche', 'chevreuil', 'sanglier', 'autruche', 'kangourou', 'agneau', 'canard', 'lapin', 'cheval'])
+
+/**
+ * Produits à écarter pour cet ingrédient : « Salami sans ail » n'est pas de l'ail,
+ * et « Steaks de cerf » ne sont pas des émincés de steak.
+ */
 export function exclut(nomProduit: string, ingredient: string[]): boolean {
   for (const m of nomProduit.matchAll(/\bsans\s+([^\s,]+)/gi)) {
     if (motsCles(m[1]!).some((mot) => ingredient.includes(mot))) return true
   }
-  return false
+  return motsCles(nomProduit).some((mot) => GIBIER.has(mot) && !ingredient.includes(mot))
 }
+
+/** Mots trop larges pour être un produit à eux seuls : un produit « Sauce » n'est pas de la sauce de poisson. */
+const GENERIQUES = new Set(['sauce', 'epice', 'melange', 'huile', 'vinaigre', 'fromage', 'assaisonnement', 'condiment'])
 
 export function proposer(ingredient: string, index: ProduitIndexe[], maximum = 3): Proposition[] {
   const mots = motsCles(nomACHercher(ingredient))

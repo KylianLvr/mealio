@@ -5,7 +5,7 @@ import {
 } from './base'
 import { type Choix, type LigneRecette, type RecetteChiffree, chiffrerRecette } from './cout'
 import type { TypeRecette } from './hellofresh'
-import { indexer, proposer } from './rapprochement'
+import { indexer, motsCles, proposer } from './rapprochement'
 import { proposerRemplacants } from './remplacements'
 
 /**
@@ -20,6 +20,10 @@ export function preparerChoix(base: Base): (nom: string) => Choix {
   const meilleur = <T extends { note: number, produit: { magasin: string, id: string } }>(liste: T[]): T | undefined =>
     liste.find((p) => enStock.has(`${p.produit.magasin}|${p.produit.id}`) && p.note >= (liste[0]?.note ?? 0) - 0.15) ?? liste[0]
   const connus = new Map(listerIngredientsDistincts(base).map((i) => [i.nom, i]))
+  // Une huile ou un vinaigre introuvable (huile de sésame) : celle de ton placard fait l'affaire,
+  // plutôt qu'acheter 2 litres d'une autre pour une cuillère.
+  const famillesAuPlacard = new Set([...connus.values()].filter((i) => i.auPlacard).map((i) => motsCles(i.nom)[0]))
+  const PAR_CELLE_DU_PLACARD = new Set(['huile', 'vinaigre'])
   const dejaCalcules = new Map<string, Choix>()
 
   return (nom) => {
@@ -30,7 +34,13 @@ export function preparerChoix(base: Base): (nom: string) => Choix {
       else if (ingredient?.sansLui) choix = { statut: 'sans', produit: null }
       else if (ingredient?.lien) choix = { statut: 'valide', produit: ingredient.lien }
       else {
+        const famille = motsCles(nom)[0] ?? ''
         const proposition = meilleur(proposer(nom, index, 5))
+        if (!proposition && PAR_CELLE_DU_PLACARD.has(famille) && famillesAuPlacard.has(famille)) {
+          choix = { statut: 'placard', produit: null }
+          dejaCalcules.set(nom, choix)
+          return choix
+        }
         // Rien au nom proche : on prend le meilleur remplaçant (guanciale → lardons…).
         const remplacant = proposition ? undefined : meilleur(proposerRemplacants(nom, index, 4))
         choix = proposition

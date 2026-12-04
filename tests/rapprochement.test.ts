@@ -239,3 +239,24 @@ describe('produit « sans … »', () => {
     expect(exclut('Pâtes sans gluten', motsCles('Pâtes'))).toBe(false)
   })
 })
+
+describe('erreurs vues sur un vrai panier (bowl de steak à l\'asiatique)', () => {
+  const index = indexer([
+    produit('Steaks de cerf', 25), produit('Steak irlandais', 29), produit('Sauce', 10),
+    produit('Filet de poisson en sauce', 12), produit('Sauce pour wok', 11), produit('Pesto', 6),
+  ])
+  const premier = (nom: string) => proposer(nom, index, 1)[0]?.produit.nom
+  test('un steak n\'est pas du cerf', () => {
+    expect(premier('Steak')).toBe('Steak irlandais')
+    expect(premier('Steak de cerf')).toBe('Steaks de cerf')
+  })
+  test('« Sauce » tout court ou un filet en sauce ne sont pas de la sauce de poisson', () => {
+    expect(noter(motsCles('Sauce de poisson'), motsCles('Sauce'))).toBe(0)
+    expect(noter(motsCles('Sauce de poisson'), motsCles('Filet de poisson en sauce'))).toBe(0)
+  })
+  test('sauces asiatiques → sauce pour wok, sauce pesto → pesto', () => {
+    expect(premier('Sauce de poisson')).toBe('Sauce pour wok')
+    expect(premier('Sauce teriyaki')).toBe('Sauce pour wok')
+    expect(premier('Sauce pesto')).toBe('Pesto')
+  })
+})

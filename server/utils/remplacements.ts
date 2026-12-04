@@ -2,7 +2,7 @@
 // ingrédient, on cherche plus large. D'abord une table d'équivalences de cuisine
 // (le guanciale se remplace par des lardons), puis chaque mot important de
 // l'ingrédient séparément (« Grosses crevettes » → « crevettes »).
-import { type Proposition, type ProduitIndexe, motsCles, nomACHercher, noter, seContredisent } from './rapprochement'
+import { type Proposition, type ProduitIndexe, exclut, motsCles, nomACHercher, noter, seContredisent } from './rapprochement'
 
 /**
  * Équivalences de cuisine : si l'ingrédient contient l'un des mots de gauche,
@@ -81,7 +81,7 @@ function chercher(terme: string, index: ProduitIndexe[]): Proposition[] {
   // Un remplaçant est de la même famille que ce qu'on cherche : son nom commence par le même mot
   // (une huile reste une huile, un vinaigre un vinaigre ; pas de « Thon à l'huile » pour de l'huile).
   return index
-    .filter(({ produit, mots: motsProduit }) => !RAYONS_EXCLUS.test(produit.rayon ?? '')
+    .filter(({ produit, mots: motsProduit }) => !RAYONS_EXCLUS.test(produit.rayon ?? '') && !exclut(produit.nom, mots)
       && (motsProduit[0] === mots[0] || (CONTENANTS.has(motsProduit[0]!) && motsProduit.includes(mots[0]!))))
     .map(({ produit, mots: motsProduit }) => ({ produit, note: noter(mots, motsProduit) }))
     .filter((p) => p.note >= NOTE_REMPLACANT)
@@ -136,6 +136,8 @@ export function termesDeRemplacement(ingredient: string): string[] {
 }
 
 /** Des produits de remplacement pour un ingrédient, sans doublon, les meilleurs d'abord. */
+const FAMILLES_CONDIMENTS = new Set(['sauce', 'huile', 'vinaigre'])
+
 export function proposerRemplacants(ingredient: string, index: ProduitIndexe[], maximum = 4): Proposition[] {
   ingredient = nomACHercher(ingredient)
   const motsIngredient = motsCles(ingredient)
@@ -149,6 +151,8 @@ export function proposerRemplacants(ingredient: string, index: ProduitIndexe[], 
       // Un produit qui contredit l'ingrédient (graines de grenade pour des graines de courge) est écarté,
       // sauf si c'est justement le remplaçant demandé (haricots rouges pour des haricots noirs).
       const motsProduit = motsCles(p.produit.nom)
+      // Une sauce se remplace par une sauce, une huile par une huile : pas de filet de poisson pour de la sauce de poisson.
+      if (FAMILLES_CONDIMENTS.has(motsIngredient[0]!) && motsProduit[0] !== motsIngredient[0]) continue
       if (seContredisent(motsIngredient, motsProduit) && !motsProduit.slice(1).some((mot) => motsTerme.includes(mot))
         && !FAMILLES_INTERCHANGEABLES.has(motsProduit[0]!)) continue
       vus.add(cle)
