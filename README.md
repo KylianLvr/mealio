@@ -18,20 +18,35 @@ Autres détails : fiche recette complète (ingrédients, étapes en photos, nutr
 
 ## Installer
 
-Il faut [Bun](https://bun.sh).
+Mealio n'est pas un site en ligne : il s'installe **sur ton ordinateur** et tourne en local. Tes menus, ton budget et ton placard restent chez toi.
+
+### Sur Mac, en une commande
+
+Ouvre le Terminal et colle :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KylianLvr/mealio/master/scripts/installer.sh | bash
+```
+
+Le script installe [Bun](https://bun.sh) si besoin, place Mealio dans `~/Mealio`, ajoute l'app **Mealio** dans Applications et une mise à jour automatique des recettes chaque dimanche à 19 h. Ensuite, un clic sur l'app ouvre Mealio dans ton navigateur. Pour mettre à jour, relance la même commande : tes données sont gardées.
+
+### Sur Windows
+
+Télécharge `Mealio-Windows.zip` depuis la page [Releases](https://github.com/KylianLvr/mealio/releases), extrais-le et double-clique sur **Installer Mealio**. Une icône Mealio apparaît sur le bureau. (Si Windows affiche « Windows a protégé votre ordinateur » : *Informations complémentaires* › *Exécuter quand même*.)
+
+### Pour développer
 
 ```bash
 git clone https://github.com/KylianLvr/mealio.git
 cd mealio
 bun install
-bun run dev          # puis http://localhost:3000
+bun run dev      # http://localhost:3000
+bun test         # tests de la logique
 ```
 
-- **Mac** : `./scripts/installer-mac.sh` installe l'app « Mealio » dans Applications et la mise à jour automatique du dimanche soir.
-- **Windows** : `./scripts/faire-zip-windows.sh` fabrique un zip avec un installateur en double-clic (Bun + icône sur le bureau).
-- **Tests** : `bun test` (logique uniquement : coûts, budget, composition, lectures de pages).
+`./scripts/faire-zip-windows.sh` fabrique le zip Windows.
 
-Au premier lancement, Mealio lit le menu HelloFresh et les prix Aldi : compte quelques minutes. Tes données restent dans `data/mealio.db`, sur ton ordinateur.
+Au premier lancement, Mealio lit le menu HelloFresh et les prix Aldi : compte quelques minutes.
 
 ## Comment c'est fait
 

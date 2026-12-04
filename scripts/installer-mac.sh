@@ -5,8 +5,9 @@
 # Relancer ce script met simplement l'app et la tâche à jour. Tes données (data/) ne sont pas touchées.
 set -euo pipefail
 PROJET="$(cd "$(dirname "$0")/.." && pwd)"
-BUN="$(command -v bun)"
-APP="/Applications/Mealio.app"
+BUN="$(command -v bun || echo "$HOME/.bun/bin/bun")"
+# Dans /Applications si possible, sinon dans le dossier Applications personnel.
+if [ -w /Applications ]; then APP="/Applications/Mealio.app"; else mkdir -p "$HOME/Applications"; APP="$HOME/Applications/Mealio.app"; fi
 LOGS="$HOME/Library/Logs/Mealio"
 TACHE="local.mealio.actualisation"
 PLIST="$HOME/Library/LaunchAgents/$TACHE.plist"
@@ -80,4 +81,4 @@ PLIST
 launchctl bootout "gui/$(id -u)/$TACHE" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 
-echo "C'est prêt : Mealio est dans Applications, et la mise à jour tourne chaque dimanche à 19 h."
+echo "C'est prêt : Mealio est dans ${APP%/*}, et la mise à jour tourne chaque dimanche à 19 h."
