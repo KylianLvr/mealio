@@ -1,0 +1,28 @@
+﻿MEALIO - installation sur Windows
+==================================
+
+Mealio compose ton menu de la semaine a partir des recettes HelloFresh, sous ton budget,
+puis te donne ta liste de courses (prix Colruyt estimes, ou Aldi).
+
+INSTALLER (une seule fois)
+1. Clique droit sur le fichier zip > Extraire tout...
+2. Dans le dossier extrait, double-clique sur « Installer Mealio ».
+   - Si Windows affiche « Windows a protege votre ordinateur » : clique sur
+     « Informations complementaires » puis « Executer quand meme ».
+   - L'installateur telecharge Bun (le moteur de Mealio, site officiel bun.sh) si besoin.
+3. Une icone « Mealio » apparait sur ton bureau et Mealio s'ouvre dans ton navigateur.
+   La toute premiere fois, il lit les recettes et les prix : compte quelques minutes.
+
+UTILISER
+- Double-clique sur l'icone « Mealio » du bureau.
+- Une petite fenetre noire s'ouvre (reduite) : laisse-la ouverte pendant l'utilisation.
+  La fermer arrete Mealio.
+- Adresse dans le navigateur : http://localhost:3456
+
+METTRE A JOUR
+- Quand tu recois un nouveau zip, refais simplement l'installation : tes menus,
+  ton budget et ton placard sont gardes.
+
+DESINSTALLER
+- Supprime l'icone du bureau et le dossier %LOCALAPPDATA%\Mealio
+  (tape %LOCALAPPDATA% dans la barre d'adresse de l'explorateur).

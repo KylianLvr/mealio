@@ -6,7 +6,7 @@
 import { calculerAchats, type RecetteACuisiner } from './achats'
 import { auCentime, type Choix } from './cout'
 
-export interface Proposition {
+export interface PropositionChoix {
   id: string
   /** Ce que la recette ajoute au total de ta sélection, paquets entiers compris. */
   coutAjout: number
@@ -24,7 +24,7 @@ export interface Classement {
   /** Budget restant (négatif si dépassé). */
   reste: number
   /** Les recettes restantes, celles qui tiennent dans le budget d'abord, puis les moins chères à ajouter. */
-  propositions: Proposition[]
+  propositions: PropositionChoix[]
 }
 
 /**
@@ -42,7 +42,7 @@ export function classerCandidats(
 
   const propositions = candidats
     .filter((c) => !selection.includes(c.id))
-    .map((c): Proposition => {
+    .map((c): PropositionChoix => {
       const avec = calculerAchats([...choisies, c], personnes, choisir)
       const seule = choisies.length ? calculerAchats([c], personnes, choisir) : avec
       const partages = seule.lignes.filter((l) => produitsChoisis.has(`${l.produit.magasin}|${l.produit.id}`)).length
