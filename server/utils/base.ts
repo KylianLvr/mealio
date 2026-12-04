@@ -92,7 +92,27 @@ const SCHEMA_V4 = `
   );
 `
 
-const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]
+/**
+ * Version 5 : un produit validé par famille de magasins. Les produits Aldi
+ * servent aussi à estimer Colruyt (famille « aldi ») ; Delhaize a ses propres
+ * produits (famille « delhaize »). Les liens déjà validés rejoignent la famille Aldi.
+ */
+const SCHEMA_V5 = `
+  create table liens_v5 (
+    famille    text not null,
+    ingredient text not null,
+    magasin    text not null,
+    produit_id text not null,
+    valide_le  text not null,
+    primary key (famille, ingredient)
+  );
+  insert into liens_v5 (famille, ingredient, magasin, produit_id, valide_le)
+    select 'aldi', ingredient, magasin, produit_id, valide_le from liens;
+  drop table liens;
+  alter table liens_v5 rename to liens;
+`
+
+const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5]
 
 /** Ouvre la base (« :memory: » pour les tests) et l'amène à la dernière version. */
 export function ouvrirBase(chemin: string): Base {
@@ -278,9 +298,19 @@ export interface Produit {
   prixCorrige: boolean
 }
 
-export const MAGASINS = ['colruyt', 'aldi'] as const
+export const MAGASINS = ['colruyt', 'aldi', 'delhaize'] as const
 export type Magasin = typeof MAGASINS[number]
 const CLE_MAGASIN = 'semaine.magasin'
+
+/**
+ * La famille de produits d'un magasin : Delhaize a les siens ; Colruyt, qu'on
+ * ne peut pas lire, est estimé avec ceux d'Aldi.
+ */
+export type Famille = 'aldi' | 'delhaize'
+export const familleDe = (magasin: Magasin): Famille => (magasin === 'delhaize' ? 'delhaize' : 'aldi')
+
+/** Les magasins dont les produits servent pour une famille ; « estimation » = tes prix de départ des produits frais. */
+const SOURCES: Record<Famille, string[]> = { aldi: ['aldi', 'estimation'], delhaize: ['delhaize', 'estimation'] }
 
 /** Le magasin où tu fais tes courses cette semaine (Colruyt par défaut). */
 export function lireMagasinChoisi(base: Base): Magasin {
@@ -327,11 +357,12 @@ function versProduit(l: any, magasinChoisi: string): Produit {
 /** Les produits utilisables pour estimer un coût : ceux qui ont un prix. */
 export function listerProduitsAvecPrix(base: Base): Produit[] {
   const magasin = lireMagasinChoisi(base)
+  const [premiere, seconde] = SOURCES[familleDe(magasin)]
   return (base.prepare(`
     select ${COLONNES_PRODUIT} from produits p ${JOINTURE_CORRECTIONS}
-    where p.prix is not null or p.prix_base is not null or c.prix_corrige is not null
+    where p.magasin in (?, ?) and (p.prix is not null or p.prix_base is not null or c.prix_corrige is not null)
     order by p.magasin, p.nom
-  `).all() as any[]).map((l) => versProduit(l, magasin))
+  `).all(premiere!, seconde!) as any[]).map((l) => versProduit(l, magasin))
 }
 
 /**
@@ -411,12 +442,12 @@ export function listerIngredientsDistincts(base: Base): IngredientDistinct[] {
     select i.nom as ingredient, count(*) as utilisations, pl.ingredient is not null as au_placard, ${COLONNES_PRODUIT}
     from ingredients i
     left join placard pl on pl.ingredient = i.nom
-    left join liens l on l.ingredient = i.nom
+    left join liens l on l.ingredient = i.nom and l.famille = ?
     left join produits p on p.magasin = l.magasin and p.id = l.produit_id
     ${JOINTURE_CORRECTIONS}
     group by i.nom
     order by utilisations desc, i.nom
-  `).all() as any[]
+  `).all(familleDe(magasin)) as any[]
   return lignes.map((l) => ({
     nom: l.ingredient,
     utilisations: l.utilisations,
@@ -436,23 +467,29 @@ export function sortirDuPlacard(base: Base, ingredient: string): void {
   base.prepare('delete from placard where ingredient = ?').run(ingredient)
 }
 
-/** Relie un ingrédient à un produit. Rend faux si l'un des deux n'existe pas. */
+/**
+ * Relie un ingrédient à un produit, pour la famille du magasin choisi. Rend
+ * faux si l'un des deux n'existe pas, ou si le produit appartient à un autre
+ * magasin que celui choisi (un produit Delhaize pour Colruyt, par exemple).
+ */
 export function validerLien(base: Base, ingredient: string, magasin: string, produitId: string, maintenant: Date): boolean {
+  const famille = familleDe(lireMagasinChoisi(base))
+  if (!SOURCES[famille].includes(magasin)) return false
   const existe = base.prepare(`
     select 1 where exists (select 1 from ingredients where nom = ?)
       and exists (select 1 from produits where magasin = ? and id = ?)
   `).get(ingredient, magasin, produitId)
   if (!existe) return false
   base.prepare(`
-    insert into liens (ingredient, magasin, produit_id, valide_le) values (?, ?, ?, ?)
-    on conflict(ingredient) do update set
+    insert into liens (famille, ingredient, magasin, produit_id, valide_le) values (?, ?, ?, ?, ?)
+    on conflict(famille, ingredient) do update set
       magasin = excluded.magasin, produit_id = excluded.produit_id, valide_le = excluded.valide_le
-  `).run(ingredient, magasin, produitId, maintenant.toISOString())
+  `).run(famille, ingredient, magasin, produitId, maintenant.toISOString())
   return true
 }
 
 export function retirerLien(base: Base, ingredient: string): void {
-  base.prepare('delete from liens where ingredient = ?').run(ingredient)
+  base.prepare('delete from liens where ingredient = ? and famille = ?').run(ingredient, familleDe(lireMagasinChoisi(base)))
 }
 
 /**

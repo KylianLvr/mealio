@@ -66,8 +66,13 @@ describe('texteExport', () => {
     expect(texte).toContain('ne pas acheter : Sel.')
     expect(texte).toContain('je n\'ai pas de prix) : Sumac.')
   })
-  test('pour Aldi : les produits exacts', () => {
-    expect(texteExport(achats, { ...REGLAGES_PAR_DEFAUT, magasin: 'aldi' }, ['Pâtes'])).toContain('Prends exactement ces produits')
+  test('pour Aldi : une liste à emporter ; pour Delhaize : les produits exacts', () => {
+    const aldi = texteExport(achats, { ...REGLAGES_PAR_DEFAUT, magasin: 'aldi' }, ['Pâtes'])
+    expect(aldi).toContain('☐ Crème : 1 paquet de 250 g') // Aldi ne vend pas l'alimentaire en ligne : une liste, pas un panier
+    expect(aldi).not.toContain('panier')
+    const delhaize = texteExport(achats, { ...REGLAGES_PAR_DEFAUT, magasin: 'delhaize' }, ['Pâtes'])
+    expect(delhaize).toContain('delhaize.be')
+    expect(delhaize).toContain('Prends exactement ces produits')
   })
 })
 

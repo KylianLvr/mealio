@@ -1,10 +1,13 @@
 // Le lien entre le site et la logique : ouvre le fichier de base de données
-// une seule fois et lance les actualisations (recettes, puis prix) en tâche de fond.
+// une seule fois et lance les actualisations (recettes, puis prix du magasin) en tâche de fond.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Base, ouvrirBase, semerEstimations, semerPlacard } from './base'
+import { type Base, familleDe, lireMagasinChoisi, ouvrirBase, semerEstimations, semerPlacard } from './base'
 import { ESTIMATIONS_DE_DEPART, PLACARD_DE_DEPART } from './frais'
-import { actualiserCatalogue, lireEtatCatalogue } from './catalogue'
+import {
+  actualiserCatalogue, actualiserCatalogueDelhaize, lireEtatCatalogue, lireEtatCatalogueDelhaize,
+} from './catalogue'
+import { ADRESSE_DELHAIZE, NOM_OPERATION } from './delhaize'
 import { type Outils, actualiserReserve, doitActualiser, lireDerniereActualisation } from './reserve'
 
 let base: Base | null = null
@@ -21,11 +24,11 @@ export function laBase(): Base {
   return base
 }
 
-type Etape = 'recettes' | 'prix'
+type Etape = 'recettes' | 'prix' | 'delhaize'
 
 const avancement = {
   enCours: false,
-  /** Ce qui est en train d'être lu : les recettes HelloFresh ou les prix Aldi. */
+  /** Ce qui est en train d'être lu : les recettes HelloFresh, les prix Aldi ou les prix Delhaize. */
   etape: null as Etape | null,
   faits: 0,
   total: 0,
@@ -37,13 +40,30 @@ export function etatReserve() {
   return {
     ...avancement,
     ...lireDerniereActualisation(laBase()),
-    prix: lireEtatCatalogue(laBase()),
+    prix: familleDe(lireMagasinChoisi(laBase())) === 'delhaize' ? lireEtatCatalogueDelhaize(laBase()) : lireEtatCatalogue(laBase()),
+    magasin: lireMagasinChoisi(laBase()),
   }
 }
 
 async function telecharger(adresse: string): Promise<string> {
   const reponse = await fetch(adresse, { signal: AbortSignal.timeout(30_000) })
   if (!reponse.ok) throw new Error(`${new URL(adresse).hostname} a répondu ${reponse.status}`)
+  return reponse.text()
+}
+
+/**
+ * Pose une question de recherche à Delhaize, comme le fait sa propre page
+ * « Rechercher ». L'en-tête avec le nom de l'opération est celui que son
+ * serveur demande à toute requête ; aucune protection n'est contournée.
+ */
+async function chercherDelhaize(corps: string): Promise<string> {
+  const reponse = await fetch(ADRESSE_DELHAIZE, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-apollo-operation-name': NOM_OPERATION },
+    body: corps,
+    signal: AbortSignal.timeout(30_000),
+  })
+  if (!reponse.ok) throw new Error(`delhaize.be a répondu ${reponse.status}`)
   return reponse.text()
 }
 
@@ -66,7 +86,10 @@ export function lancerActualisation(forcer: boolean) {
 
   const maintenant = new Date()
   const recettesDues = forcer || doitActualiser(lireDerniereActualisation(laBase()).derniereActualisation, maintenant)
-  const prixDus = forcer || doitActualiser(lireEtatCatalogue(laBase()).derniereActualisation, maintenant)
+  // On ne lit que les prix du magasin choisi : Aldi (qui sert aussi pour Colruyt) ou Delhaize.
+  const delhaize = familleDe(lireMagasinChoisi(laBase())) === 'delhaize'
+  const etatPrix = delhaize ? lireEtatCatalogueDelhaize(laBase()) : lireEtatCatalogue(laBase())
+  const prixDus = forcer || doitActualiser(etatPrix.derniereActualisation, maintenant)
   if (!recettesDues && !prixDus) return etatReserve()
 
   Object.assign(avancement, { enCours: true, nouvelles: 0, erreur: null })
@@ -76,7 +99,12 @@ export function lancerActualisation(forcer: boolean) {
       avancement.nouvelles = bilan.nouvelles
       semerPlacard(laBase(), PLACARD_DE_DEPART, new Date())
     }
-    if (prixDus) await actualiserCatalogue(laBase(), outilsPour('prix'))
+    if (prixDus && delhaize) {
+      const { telecharger: _inutile, ...outils } = outilsPour('delhaize')
+      await actualiserCatalogueDelhaize(laBase(), { ...outils, chercher: chercherDelhaize })
+    } else if (prixDus) {
+      await actualiserCatalogue(laBase(), outilsPour('prix'))
+    }
   }
   travail()
     .catch((erreur) => { avancement.erreur = erreur instanceof Error ? erreur.message : String(erreur) })

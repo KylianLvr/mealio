@@ -43,8 +43,8 @@ const dernierPassage = computed(() => {
       </nav>
       <div class="etat">
         <template v-if="etat?.enCours">
-          {{ etat.etape === 'prix' ? 'Lecture des prix Aldi…' : 'Lecture du menu HelloFresh…' }}
-          <b v-if="etat.total">{{ etat.faits }} / {{ etat.total }} {{ etat.etape === 'prix' ? 'rayons' : 'recettes' }}</b>
+          {{ { prix: 'Lecture des prix Aldi…', delhaize: 'Lecture des prix Delhaize…' }[etat.etape as string] ?? 'Lecture du menu HelloFresh…' }}
+          <b v-if="etat.total">{{ etat.faits }} / {{ etat.total }} {{ { prix: 'rayons', delhaize: 'recherches' }[etat.etape as string] ?? 'recettes' }}</b>
         </template>
         <template v-else-if="etat?.erreur">
           <span class="erreur">Actualisation impossible : {{ etat.erreur }}</span>

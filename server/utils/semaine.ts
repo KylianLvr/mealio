@@ -134,6 +134,7 @@ const ACCENTS: Record<string, string> = {
 export function libelleRayon(rayon: string | null): string {
   const tete = (rayon ?? '').split('/')[0] ?? ''
   if (tete === 'frais' || tete.startsWith('pommes-de-terre')) return 'Fruits et légumes'
+  if (tete === 'delhaize') return 'Produits Delhaize'
   if (!tete) return 'Autres'
   const texte = tete.split('-').map((mot) => ACCENTS[mot] ?? mot).join(' ')
   return texte.charAt(0).toUpperCase() + texte.slice(1)
@@ -156,6 +157,7 @@ export function quantiteLisible(ligne: LigneAchat): string {
 const NOMS_MAGASINS: Record<Magasin, { nom: string, site: string }> = {
   colruyt: { nom: 'Colruyt', site: 'colruyt.be (Collect&Go)' },
   aldi: { nom: 'Aldi', site: 'aldi.be' },
+  delhaize: { nom: 'Delhaize', site: 'delhaize.be' },
 }
 
 /**
@@ -168,12 +170,26 @@ export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: s
     const marque = l.produit.marque ? ` (${l.produit.marque})` : ''
     return `- ${l.produit.nom}${marque} : ${quantiteLisible(l)} — pour ${l.ingredients.join(', ')}`
   })
+
+  // Aldi Belgique ne vend pas l'alimentaire en ligne : pas de panier à remplir, juste une liste à emporter.
+  if (reglages.magasin === 'aldi') {
+    return [
+      `Liste de courses Aldi — ${recettes.length} repas pour ${reglages.personnes} personne${reglages.personnes > 1 ? 's' : ''}, estimation ${euros(achats.total)} (budget ${euros(reglages.budget)}).`,
+      '',
+      ...achats.lignes.map((l) => `☐ ${l.produit.nom} : ${quantiteLisible(l)}`),
+      ...(achats.manquants.length
+        ? ['', `À trouver en plus : ${[...new Set(achats.manquants.map((m) => m.ingredient))].join(', ')}.`]
+        : []),
+      '',
+      `Menu : ${recettes.join(' ; ')}.`,
+    ].join('\n')
+  }
   const consignes = reglages.magasin === 'colruyt'
     ? [
         'Les noms viennent d\'Aldi : choisis chez Colruyt le produit équivalent le moins cher (marque Boni de préférence), dans un format proche.',
         'Pour les fruits et légumes, prends la quantité indiquée ou le plus petit conditionnement qui la couvre.',
       ]
-    : ['Prends exactement ces produits, ou le plus proche s\'il n\'est plus disponible.']
+    : ['Prends exactement ces produits, ou le plus proche s\'il n\'est plus disponible.'] // Delhaize
   return [
     `Remplis mon panier sur ${magasin.site} avec la liste ci-dessous.`,
     '',

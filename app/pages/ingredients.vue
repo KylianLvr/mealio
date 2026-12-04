@@ -34,7 +34,7 @@ const visibles = computed(() => (data.value?.ingredients ?? []).filter((i) => {
 const aRelier = computed(() => (data.value?.total ?? 0) - (data.value?.relies ?? 0) - (data.value?.auPlacard ?? 0))
 
 // Le nombre de prix Aldi vient de l'état tenu par le cadre commun (app.vue).
-const { data: etat } = useNuxtData<{ prix: { total: number, avecPrix: number } }>('reserve')
+const { data: etat } = useNuxtData<{ magasin: string, prix: { total: number, avecPrix: number } }>('reserve')
 
 const euros = (montant: number) => `${montant.toFixed(2).replace('.', ',')} €`
 
@@ -90,7 +90,8 @@ async function chercher() {
     <h1>Ingrédients</h1>
     <p class="sous-titre">
       Choisis le produit qui correspond à chaque ingrédient, ou range-le au placard si tu l'as toujours à la maison.
-      Les prix viennent d'Aldi ; ceux marqués « estimation » ne sont pas lus en magasin.
+      Les prix viennent {{ etat?.magasin === 'delhaize' ? 'de Delhaize' : 'd\'Aldi' }} ; ceux marqués « estimation » ne sont pas lus en magasin.
+      Tes choix sont retenus séparément pour Delhaize et pour Aldi/Colruyt.
     </p>
 
     <div class="tuiles">
@@ -110,7 +111,7 @@ async function chercher() {
         <div class="note">hors budget</div>
       </div>
       <div class="verre tuile">
-        <div class="libelle">Prix Aldi lus</div>
+        <div class="libelle">Prix {{ etat?.magasin === 'delhaize' ? 'Delhaize' : 'Aldi' }} lus</div>
         <div class="valeur">{{ etat?.prix.avecPrix ?? 0 }}</div>
         <div class="note">sur {{ etat?.prix.total ?? 0 }} produits</div>
       </div>

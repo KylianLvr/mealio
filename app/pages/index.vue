@@ -2,7 +2,7 @@
 // L'écran principal (maquette B) : réglages et placard à gauche, menu de la
 // semaine au centre, liste de courses à droite, et l'export pour l'IA.
 type TypeRecette = 'rapide' | 'classique' | 'longue'
-type Magasin = 'colruyt' | 'aldi'
+type Magasin = 'colruyt' | 'aldi' | 'delhaize'
 
 interface Reglages { budget: number, personnes: number, repas: number, types: TypeRecette[], magasin: Magasin }
 interface Produit {
@@ -28,9 +28,12 @@ const TYPES: { cle: TypeRecette, nom: string }[] = [
   { cle: 'classique', nom: 'Classique' },
   { cle: 'longue', nom: 'Longue' },
 ]
-const MAGASINS: { cle: Magasin, nom: string }[] = [
+// Delhaize refuse les requêtes du serveur de Mealio (filtre volontaire, non contourné) :
+// son choix reste visible mais désactivé tant que ses prix ne peuvent pas être lus.
+const MAGASINS: { cle: Magasin, nom: string, desactive?: string }[] = [
   { cle: 'colruyt', nom: 'Colruyt' },
   { cle: 'aldi', nom: 'Aldi' },
+  { cle: 'delhaize', nom: 'Delhaize', desactive: 'Delhaize refuse la lecture de ses prix par Mealio.' },
 ]
 const JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
 
@@ -154,7 +157,10 @@ async function copierExport() {
         </span>
       </div>
       <div class="champ magasins">
-        <button v-for="m in MAGASINS" :key="m.cle" :class="{ on: reglages.magasin === m.cle }" @click="reglages.magasin = m.cle">
+        <button
+          v-for="m in MAGASINS" :key="m.cle" :class="{ on: reglages.magasin === m.cle }" :disabled="Boolean(m.desactive)"
+          :title="m.desactive" @click="reglages.magasin = m.cle"
+        >
           {{ m.nom }}
         </button>
       </div>
@@ -186,7 +192,7 @@ async function copierExport() {
       <div class="budget">
         <div class="gros">{{ euros(total) }} <small>/ {{ euros(reglages.budget) }}</small></div>
         <div class="barre"><i :class="{ trop: reste < 0 }" :style="{ width: `${jauge}%` }" /></div>
-        <span class="badge">prix {{ reglages.magasin === 'aldi' ? 'Aldi' : 'estimés (base Aldi)' }}</span>
+        <span class="badge">{{ reglages.magasin === 'colruyt' ? 'prix estimés (base Aldi)' : `prix ${nomMagasin} lus` }}</span>
       </div>
       <p class="aide resume">
         <template v-if="reste >= 0">Il te reste <b>{{ euros(reste) }}</b>.</template>
@@ -271,7 +277,7 @@ async function copierExport() {
 
       <template v-if="vue?.achats.lignes.length">
         <button class="btn large" @click="copierExport">
-          {{ copie ? 'Copié ✓' : 'Copier pour l\'IA qui remplit mon panier' }}
+          {{ copie ? 'Copié ✓' : reglages.magasin === 'aldi' ? 'Copier la liste' : 'Copier pour l\'IA qui remplit mon panier' }}
         </button>
         <button class="lien" @click="exportOuvert = !exportOuvert">
           {{ exportOuvert ? 'Masquer le texte' : 'Voir le texte' }}
@@ -296,8 +302,9 @@ async function copierExport() {
 .compteur button { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--bord); background: var(--verre); color: inherit; cursor: pointer; font-weight: 800; }
 .compteur button:disabled { opacity: .3; cursor: default; }
 .magasins { padding: 4px; gap: 4px; }
-.magasins button { flex: 1; border: 0; border-radius: 9px; padding: 7px; background: transparent; color: var(--texte-doux); font: inherit; font-weight: 600; cursor: pointer; }
+.magasins button { flex: 1; font-size: 13px; border: 0; border-radius: 9px; padding: 7px; background: transparent; color: var(--texte-doux); font: inherit; font-weight: 600; cursor: pointer; }
 .magasins button.on { background: var(--accent); color: #111; font-weight: 800; }
+.magasins button:disabled { opacity: .35; cursor: not-allowed; }
 .types { display: flex; flex-wrap: wrap; gap: 6px; }
 .type { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--bord); background: transparent; color: var(--texte-doux); font: inherit; font-size: 13.5px; cursor: pointer; }
 .type.on { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 700; }
