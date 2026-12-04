@@ -28,12 +28,11 @@ const TYPES: { cle: TypeRecette, nom: string }[] = [
   { cle: 'classique', nom: 'Classique' },
   { cle: 'longue', nom: 'Longue' },
 ]
-// Delhaize refuse les requêtes du serveur de Mealio (filtre volontaire, non contourné) :
-// son choix reste visible mais désactivé tant que ses prix ne peuvent pas être lus.
+// Delhaize a été abandonné (son site refuse la lecture de ses prix par Mealio) :
+// le code serveur reste en place, mais il n'est plus proposé à l'écran.
 const MAGASINS: { cle: Magasin, nom: string, desactive?: string }[] = [
   { cle: 'colruyt', nom: 'Colruyt' },
   { cle: 'aldi', nom: 'Aldi' },
-  { cle: 'delhaize', nom: 'Delhaize', desactive: 'Delhaize refuse la lecture de ses prix par Mealio.' },
 ]
 const JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
 

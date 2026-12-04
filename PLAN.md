@@ -22,10 +22,10 @@ Plan validé le 4 décembre 2026. Toutes les étapes sont faites ; Delhaize est 
 | Types | Rapide (20 min max), classique (25 à 35 min), longue (40 min et plus), d'après le temps total HelloFresh |
 | Filtre | Une recette dont un ingrédient n'a aucun prix n'est proposée que s'il n'y a pas assez d'autres recettes |
 | Ingrédient introuvable | Le site propose un produit remplaçant proche, validé une fois, plutôt que d'écarter la recette |
-| Magasins | Colruyt (par défaut) et Aldi ; Delhaize désactivé (voir ci-dessous) |
+| Magasins | Colruyt (magasin principal, par défaut) et Aldi. Delhaize abandonné le 4 décembre 2026 |
 | Prix Colruyt | Estimés à partir des prix Aldi (Colruyt bloque la lecture), corrigés à la main ; le vrai total se lit dans le panier Colruyt |
 | Prix Aldi | Lus chaque semaine dans les rayons aldi.be |
-| Prix Delhaize | Code prêt (recherche de delhaize.be, un ingrédient à la fois), mais Delhaize refuse les requêtes du serveur de Mealio : choix désactivé à l'écran. Filtre volontaire, non contourné |
+| Prix Delhaize | Abandonné : Delhaize refuse les requêtes du serveur de Mealio (filtre volontaire, non contourné). Le code serveur reste, il n'est plus proposé à l'écran |
 | Fruits et légumes frais | Aldi ne publie pas leur prix : table de départ au kilo, marquée « estimation », corrigée à la main. Delhaize, lui, les publie |
 | Correction de prix | Depuis la liste de courses ; elle valide aussi le produit pour ses ingrédients. Chez le magasin choisi lui-même, les prix lus priment |
 | Budget | Le site compose seul le menu sous le budget réglé avant, en comptant les paquets entiers à acheter |
@@ -90,4 +90,3 @@ Lancer le site : `bun run dev`, puis ouvrir http://localhost:3000.
 
 - Liste de courses lisible sur le téléphone (page à cocher hors connexion).
 - Filtre végétarien et ingrédients à éviter, à partir des étiquettes HelloFresh.
-- Delhaize, si son filtre change ou si tu préfères le passer par un service payant (voir le choix fait pour Colruyt).
