@@ -1,23 +1,24 @@
 <script setup lang="ts">
 // Écran de la réserve de recettes. Les réglages, le menu et la liste de
-// courses de la maquette viendront aux étapes suivantes.
+// courses viendront aux étapes suivantes.
 type TypeRecette = 'rapide' | 'classique' | 'longue'
 
-const TYPES: { cle: TypeRecette, nom: string }[] = [
-  { cle: 'rapide', nom: 'Rapide · 20 min max' },
-  { cle: 'classique', nom: 'Classique · 25 à 35 min' },
-  { cle: 'longue', nom: 'Longue · 40 min et plus' },
+const TYPES: { cle: TypeRecette, nom: string, detail: string }[] = [
+  { cle: 'rapide', nom: 'Rapides', detail: '20 min maximum' },
+  { cle: 'classique', nom: 'Classiques', detail: '25 à 35 min' },
+  { cle: 'longue', nom: 'Longues', detail: '40 min et plus' },
 ]
 
-const typeChoisi = ref<TypeRecette | null>(null)
-const { data: recettes, refresh: relireRecettes } = await useFetch('/api/recettes', {
-  query: computed(() => (typeChoisi.value ? { type: typeChoisi.value } : {})),
-})
+const { data: recettes, refresh: relireRecettes } = await useFetch('/api/recettes')
 
 // L'état de l'actualisation est tenu par le cadre commun (app.vue) :
 // pendant qu'elle avance, les nouvelles recettes apparaissent ici.
-const { data: etat } = useNuxtData<{ enCours: boolean, faits: number }>('reserve')
+const { data: etat } = useNuxtData<{ enCours: boolean, faits: number, semaine: string | null }>('reserve')
 watch(() => [etat.value?.enCours, etat.value?.faits], () => relireRecettes())
+
+const typeChoisi = ref<TypeRecette | null>(null)
+const visibles = computed(() => (recettes.value ?? []).filter((r) => !typeChoisi.value || r.type === typeChoisi.value))
+const nombre = (type: TypeRecette) => (recettes.value ?? []).filter((r) => r.type === type).length
 
 const ouverte = ref<string | null>(null)
 const ingredients = ref<{ brut: string }[]>([])
@@ -34,7 +35,23 @@ async function basculer(id: string) {
 
 <template>
   <main>
-    <h1>Réserve de recettes <small>{{ recettes?.length ?? 0 }}</small></h1>
+    <h1>Recettes</h1>
+    <p class="sous-titre">
+      La réserve dans laquelle le site piochera ton menu de la semaine. Clique sur une recette pour voir ses ingrédients.
+    </p>
+
+    <div class="tuiles">
+      <div class="verre tuile sombre">
+        <div class="libelle">En réserve</div>
+        <div class="valeur">{{ recettes?.length ?? 0 }}</div>
+        <div class="note">Menu HelloFresh {{ etat?.semaine }}</div>
+      </div>
+      <div v-for="t in TYPES" :key="t.cle" class="verre tuile">
+        <div class="libelle">{{ t.nom }}</div>
+        <div class="valeur">{{ nombre(t.cle) }}</div>
+        <div class="note">{{ t.detail }}</div>
+      </div>
+    </div>
 
     <div class="filtres">
       <button class="filtre" :class="{ on: typeChoisi === null }" @click="typeChoisi = null">
@@ -48,11 +65,11 @@ async function basculer(id: string) {
       </button>
     </div>
 
-    <p v-if="!recettes?.length" class="vide">
+    <p v-if="!visibles.length" class="vide">
       {{ etat?.enCours ? 'Les recettes arrivent au fur et à mesure…' : 'Aucune recette pour ce filtre.' }}
     </p>
 
-    <div v-for="r in recettes" :key="r.id" class="ligne" :class="{ ouverte: ouverte === r.id }">
+    <div v-for="r in visibles" :key="r.id" class="verre ligne" :class="{ ouverte: ouverte === r.id }">
       <button class="resume" @click="basculer(r.id)">
         <span class="minutes">{{ r.minutes ?? '?' }}<small>min</small></span>
         <span class="texte">
@@ -63,7 +80,6 @@ async function basculer(id: string) {
           <span v-for="e in r.etiquettes.slice(0, 3)" :key="e" class="etiquette">{{ e }}</span>
         </span>
         <span class="gris droite">{{ r.nbIngredients }} ingrédients</span>
-        <span class="gris droite">{{ r.derniereSemaine }}</span>
       </button>
       <div v-if="ouverte === r.id" class="detail">
         <div class="titre">Pour {{ r.portions }} personnes</div>
@@ -77,20 +93,21 @@ async function basculer(id: string) {
 </template>
 
 <style scoped>
-.ligne { background: #17191c; border: 1px solid #25282c; border-radius: 10px; margin-bottom: 8px; }
-.ligne.ouverte { border-color: #ff5a36; }
-.resume { display: grid; grid-template-columns: 56px 1fr auto 110px 80px; align-items: center; gap: 14px; width: 100%; padding: 12px 16px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.minutes { font-weight: 800; font-size: 18px; color: #ff5a36; }
-.minutes small { font-size: 11px; font-weight: 600; margin-left: 2px; color: #7d848c; }
+.ligne { margin-bottom: 8px; transition: transform .15s, background .15s; }
+.ligne:hover { transform: translateY(-1px); background: rgba(255, 255, 255, .13); }
+.ligne.ouverte { background: var(--sombre); }
+.resume { display: grid; grid-template-columns: 62px 1fr auto 110px; align-items: center; gap: 14px; width: 100%; padding: 12px 18px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.minutes { font-weight: 700; font-size: 20px; letter-spacing: -.5px; }
+.minutes small { font-size: 11px; font-weight: 500; margin-left: 3px; color: var(--texte-pale); }
 .texte { min-width: 0; }
-.nom { display: block; font-weight: 650; font-size: 15.5px; }
-.sous { display: block; color: #7d848c; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nom { display: block; font-weight: 600; font-size: 15.5px; }
+.sous { display: block; color: var(--texte-doux); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .etiquettes { display: flex; gap: 6px; }
-.etiquette { border: 1px solid #2a2e33; border-radius: 5px; padding: 2px 7px; font-size: 12px; color: #9aa1a8; white-space: nowrap; }
+.etiquette { background: rgba(255, 255, 255, .1); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--texte-doux); white-space: nowrap; }
 .droite { text-align: right; }
-.detail { padding: 4px 16px 16px 86px; }
-.titre { font-size: 11.5px; text-transform: uppercase; letter-spacing: 1.4px; color: #7d848c; margin-bottom: 6px; }
+.detail { padding: 2px 18px 18px 94px; }
+.titre { font-size: 11.5px; text-transform: uppercase; letter-spacing: 1.4px; color: var(--texte-pale); margin-bottom: 6px; }
 ul { margin: 0 0 12px; padding: 0; list-style: none; columns: 2; }
 li { padding: 2px 0; }
-a { color: #ff5a36; font-weight: 600; text-decoration: none; }
+a { color: var(--prix); font-weight: 600; text-decoration: none; }
 </style>

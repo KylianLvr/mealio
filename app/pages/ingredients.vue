@@ -26,6 +26,11 @@ const visibles = computed(() => (data.value?.ingredients ?? []).filter((i) =>
   filtre.value === 'tous' || (filtre.value === 'relies') === Boolean(i.lien),
 ))
 
+const avecProposition = computed(() => (data.value?.ingredients ?? []).filter((i) => !i.lien && i.propositions.length).length)
+
+// Le nombre de prix Aldi vient de l'état tenu par le cadre commun (app.vue).
+const { data: etat } = useNuxtData<{ prix: { total: number, avecPrix: number } }>('reserve')
+
 const euros = (montant: number) => `${montant.toFixed(2).replace('.', ',')} €`
 
 function prixDe(p: Produit): string {
@@ -66,11 +71,34 @@ async function chercher() {
 
 <template>
   <main>
-    <h1>Ingrédients <small>{{ data?.relies ?? 0 }} reliés sur {{ data?.total ?? 0 }}</small></h1>
-    <p class="aide">
+    <h1>Ingrédients</h1>
+    <p class="sous-titre">
       Choisis le produit qui correspond à chaque ingrédient. Les prix viennent d'Aldi ; ceux marqués
       « estimation » ne sont pas lus en magasin et servent de point de départ.
     </p>
+
+    <div class="tuiles">
+      <div class="verre tuile sombre">
+        <div class="libelle">Reliés</div>
+        <div class="valeur">{{ data?.relies ?? 0 }}</div>
+        <div class="note">sur {{ data?.total ?? 0 }} ingrédients</div>
+      </div>
+      <div class="verre tuile">
+        <div class="libelle">À relier</div>
+        <div class="valeur">{{ (data?.total ?? 0) - (data?.relies ?? 0) }}</div>
+        <div class="note">un clic par ingrédient</div>
+      </div>
+      <div class="verre tuile">
+        <div class="libelle">Avec proposition</div>
+        <div class="valeur">{{ avecProposition }}</div>
+        <div class="note">parmi ceux à relier</div>
+      </div>
+      <div class="verre tuile">
+        <div class="libelle">Prix Aldi lus</div>
+        <div class="valeur">{{ etat?.prix.avecPrix ?? 0 }}</div>
+        <div class="note">sur {{ etat?.prix.total ?? 0 }} produits</div>
+      </div>
+    </div>
 
     <div class="filtres">
       <button v-for="f in FILTRES" :key="f.cle" class="filtre" :class="{ on: filtre === f.cle }" @click="filtre = f.cle">
@@ -82,7 +110,7 @@ async function chercher() {
       Rien à afficher ici.
     </p>
 
-    <div v-for="i in visibles" :key="i.nom" class="ligne">
+    <div v-for="i in visibles" :key="i.nom" class="verre ligne">
       <div class="ingredient">
         <span class="nom">{{ i.nom }}</span>
         <span class="gris">dans {{ i.utilisations }} recette{{ i.utilisations > 1 ? 's' : '' }}</span>
@@ -133,20 +161,21 @@ async function chercher() {
 </template>
 
 <style scoped>
-.aide { color: #9aa1a8; margin: -8px 0 18px; max-width: 760px; }
-.ligne { display: grid; grid-template-columns: 250px 1fr; gap: 6px 18px; background: #17191c; border: 1px solid #25282c; border-radius: 10px; padding: 12px 16px; margin-bottom: 8px; }
-.ingredient .nom { display: block; font-weight: 650; font-size: 15.5px; }
+.ligne { display: grid; grid-template-columns: 250px 1fr; gap: 6px 18px; padding: 12px 18px; margin-bottom: 8px; }
+.ingredient .nom { display: block; font-weight: 600; font-size: 15.5px; }
 .choix { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.produit { display: inline-flex; align-items: baseline; gap: 8px; background: #0f1113; border: 1px solid #2a2e33; border-radius: 8px; padding: 7px 11px; color: inherit; font: inherit; text-align: left; }
+.produit { display: inline-flex; align-items: baseline; gap: 8px; background: rgba(255, 255, 255, .1); border: 1px solid var(--bord); border-radius: 12px; padding: 7px 12px; color: inherit; font: inherit; text-align: left; transition: transform .15s, background .15s; }
 button.produit { cursor: pointer; }
-button.produit:hover { border-color: #ff5a36; }
-.produit.relie { border-color: #2f6b3a; }
+button.produit:hover { background: rgba(255, 255, 255, .2); transform: translateY(-1px); }
+.produit.relie { background: var(--sombre); border-color: rgba(155, 231, 176, .5); }
 .nom-produit { font-weight: 600; }
-.prix { font-weight: 800; color: #ffb03a; white-space: nowrap; }
-.badge { font-size: 11.5px; color: #ffb03a; border: 1px solid #5a4317; border-radius: 5px; padding: 1px 6px; }
-.lien { background: none; border: 0; color: #ff5a36; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; padding: 4px; }
+.prix { font-weight: 700; color: var(--prix); white-space: nowrap; }
+.badge { font-size: 11.5px; color: var(--prix); border: 1px solid rgba(255, 208, 138, .45); border-radius: 999px; padding: 1px 8px; }
+.lien { background: none; border: 0; color: var(--texte-doux); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; padding: 4px; text-decoration: underline; text-underline-offset: 3px; }
+.lien:hover { color: var(--texte); }
 .recherche { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.recherche input { flex: 0 0 300px; background: #0f1113; border: 1px solid #2a2e33; border-radius: 8px; padding: 9px 12px; color: inherit; font: inherit; }
-.recherche input:focus { outline: none; border-color: #ff5a36; }
+.recherche input { flex: 0 0 300px; background: rgba(0, 0, 0, .25); border: 1px solid var(--bord); border-radius: 999px; padding: 9px 16px; color: inherit; font: inherit; }
+.recherche input::placeholder { color: var(--texte-pale); }
+.recherche input:focus { outline: none; border-color: rgba(255, 255, 255, .5); }
 .resultats { flex-basis: 100%; }
 </style>
