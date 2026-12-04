@@ -7,13 +7,15 @@ type TypeRecette = 'rapide' | 'classique' | 'longue'
 interface Carte {
   id: string, nom: string, sousTitre: string | null, image: string | null, minutes: number | null, type: TypeRecette,
   etiquettes: string[], coutAjout: number, partages: number, dansLeBudget: boolean
+  restesUtilises: { produit: string, valeur: number }[], variationRestes: number
 }
 interface Choix {
   reglages: { budget: number, personnes: number, repas: number, types: TypeRecette[] }
   semaines: { semaine: string, nombre: number }[]
   semaineCourante: string | null
   semaineAffichee: string | null
-  total: number, reste: number, selection: { id: string }[], propositions: Carte[]
+  total: number, totalUtilise: number, reste: number, selection: { id: string }[], propositions: Carte[]
+  restes: { produit: string, valeur: number }[]
 }
 
 const FILTRES: { cle: TypeRecette, nom: string }[] = [
@@ -110,6 +112,12 @@ async function ajouterDepuisFiche() {
       <NuxtLink to="/selection" class="btn">Ma sélection →</NuxtLink>
     </div>
 
+    <p v-if="nombre && choix!.restes.length" class="restes verre">
+      ♻ <b>{{ euros(choix!.total - choix!.totalUtilise) }}</b> de produits resteraient dans tes paquets entamés
+      ({{ choix!.restes.slice(0, 4).map((r) => r.produit.toLowerCase()).join(', ') }}<template v-if="choix!.restes.length > 4">…</template>) :
+      les recettes qui les finissent passent en tête.
+    </p>
+
     <div class="filtres">
       <button class="filtre" :class="{ on: types.length === 0 }" @click="types = []">Toutes</button>
       <button v-for="f in FILTRES" :key="f.cle" class="filtre" :class="{ on: types.includes(f.cle) }" @click="basculer(f.cle)">{{ f.nom }}</button>
@@ -119,7 +127,9 @@ async function ajouterDepuisFiche() {
       <article v-for="c in dansBudget" :key="c.id" class="carte">
         <div class="photo cliquable" @click="ouverte = c.id">
           <img v-if="photo(c.image)" :src="photo(c.image)!" :alt="c.nom" loading="lazy">
-          <span v-if="nombre && c.partages" class="pastille commun">♻ {{ c.partages }} en commun</span>
+          <span v-if="nombre && c.restesUtilises.length" class="pastille commun" :title="c.restesUtilises.map((r) => `${r.produit} : ${euros(r.valeur)}`).join('\n')">
+            ♻ finit {{ c.restesUtilises.slice(0, 2).map((r) => r.produit.toLowerCase()).join(', ') }}<template v-if="c.restesUtilises.length > 2"> +{{ c.restesUtilises.length - 2 }}</template>
+          </span>
           <button class="plus" :disabled="enCours !== null" title="Ajouter à ma sélection" @click.stop="ajouter(c)">
             {{ enCours === c.id ? '…' : '+' }}
           </button>
@@ -132,6 +142,8 @@ async function ajouterDepuisFiche() {
             <span class="prix">+ {{ euros(c.coutAjout) }}</span>
             <span v-if="c.etiquettes[0]" class="etiquette">{{ c.etiquettes[0] }}</span>
           </div>
+          <span v-if="nombre && c.variationRestes < -0.05" class="effet bon">♻ − {{ euros(-c.variationRestes) }} de restes</span>
+          <span v-else-if="nombre && c.variationRestes > 1" class="effet">+ {{ euros(c.variationRestes) }} de restes</span>
         </div>
       </article>
     </TransitionGroup>
@@ -189,7 +201,11 @@ h3.cliquable:hover { color: var(--vert-fonce); }
 .plus { position: absolute; right: 12px; bottom: 12px; width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--vert); color: #fff; font-size: 28px; line-height: 1; font-weight: 400; cursor: pointer; box-shadow: 0 6px 18px rgba(31, 107, 57, .35); transition: transform .15s, background .15s; }
 .plus:hover:not(:disabled) { transform: scale(1.08); background: var(--vert-fonce); }
 .plus:disabled { opacity: .6; cursor: default; }
-.commun { top: 12px; left: 12px; color: var(--vert-fonce); }
+.commun { top: 12px; left: 12px; right: 70px; color: var(--vert-fonce); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.effet { font-size: 13px; color: var(--texte-pale); }
+.effet.bon { color: var(--vert-fonce); font-weight: 700; }
+.restes { padding: 10px 16px; margin: -6px 0 16px; font-size: 14px; color: var(--texte-doux); }
+.restes b { color: var(--texte); }
 .hors { display: block; margin: 26px 0 14px; }
 .attenuee { opacity: .6; }
 .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 70; background: var(--texte); color: #fff; padding: 12px 20px; border-radius: 999px; font-weight: 600; box-shadow: 0 12px 30px rgba(0, 0, 0, .25); }

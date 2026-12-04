@@ -26,16 +26,18 @@ const saumon = recette('saumon', [ligne(250, 'Saumon'), ligne(150, 'Riz')]) // 6
 const TOUTES = [pates, gratin, saumon]
 
 describe('classerCandidats', () => {
-  test('sans sélection : toutes les recettes, les moins chères d\'abord', () => {
+  test('sans sélection : les moins chères d\'abord, et à prix égal celle qui gaspille le moins', () => {
     const c = classerCandidats(TOUTES, [], 2, 50, choisir)
     expect(c).toMatchObject({ total: 0, reste: 50 })
-    expect(c.propositions.map((p) => [p.id, p.coutAjout, p.partages])).toEqual([['pates', 2, 0], ['gratin', 2, 0], ['saumon', 8, 0]])
+    // Même prix (2 €), mais le gratin utilise plus de crème : il laisse moins de restes.
+    expect(c.propositions.map((p) => [p.id, p.coutAjout, p.partages])).toEqual([['gratin', 2, 0], ['pates', 2, 0], ['saumon', 8, 0]])
   })
 
   test('une recette qui réutilise les paquets entamés ne coûte presque rien à ajouter', () => {
     const c = classerCandidats(TOUTES, ['pates'], 2, 50, choisir)
     expect(c.total).toBe(2)
-    expect(c.propositions[0]).toEqual({ id: 'gratin', coutAjout: 0, coutSeule: 2, partages: 2, dansLeBudget: true })
+    expect(c.propositions[0]).toMatchObject({ id: 'gratin', coutAjout: 0, coutSeule: 2, partages: 2, dansLeBudget: true })
+    expect(c.propositions[0]!.restesUtilises.map((r) => r.produit)).toEqual(['Crème', 'Farfalle'])
     expect(c.propositions.map((p) => p.id)).not.toContain('pates')
   })
 
@@ -53,5 +55,32 @@ describe('classerCandidats', () => {
 
   test('une sélection inconnue est ignorée', () => {
     expect(classerCandidats(TOUTES, ['disparue'], 2, 50, choisir).total).toBe(0)
+  })
+})
+
+describe('anti-gaspillage : finir les paquets entamés', () => {
+  // La sélection laisse 150 g de crème dans le pot de 250 g.
+  const finitLaCreme = recette('finit', [ligne(150, 'Crème')])
+  // Même prix ajouté (un paquet de riz à 2 €), mais elle n'utilise que 50 g du kilo.
+  const ouvreDuRiz = recette('ouvre', [ligne(50, 'Riz')])
+  const finitEtAjoute = recette('mixte', [ligne(150, 'Crème'), ligne(400, 'Riz')])
+
+  test('une recette qui finit les restes passe devant une recette au même prix qui en crée', () => {
+    const c = classerCandidats([pates, finitLaCreme, ouvreDuRiz, finitEtAjoute], ['pates'], 2, 50, choisir)
+    expect(c.propositions.map((p) => p.id)).toEqual(['finit', 'mixte', 'ouvre'])
+  })
+
+  test('elle dit quels restes elle utilise et de combien les restes changent', () => {
+    const c = classerCandidats([pates, finitLaCreme, ouvreDuRiz], ['pates'], 2, 50, choisir)
+    const finit = c.propositions.find((p) => p.id === 'finit')!
+    expect(finit.restesUtilises).toEqual([{ produit: 'Crème', valeur: 0.6 }])
+    expect(finit).toMatchObject({ coutAjout: 0, variationRestes: -0.6, note: -0.6 })
+    const ouvre = c.propositions.find((p) => p.id === 'ouvre')!
+    expect(ouvre).toMatchObject({ coutAjout: 2, restesUtilises: [], variationRestes: 1.9 })
+  })
+
+  test('la sélection liste ses restes, les plus gros d\'abord', () => {
+    const c = classerCandidats([pates], ['pates'], 2, 50, choisir)
+    expect(c.restes).toEqual([{ produit: 'Crème', valeur: 0.6 }, { produit: 'Farfalle', valeur: 0.6 }])
   })
 })

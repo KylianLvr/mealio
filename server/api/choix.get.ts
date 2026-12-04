@@ -34,6 +34,7 @@ export default defineEventHandler((event) => {
     valide: etat.valide,
     total: classement.total,
     totalUtilise: classement.totalUtilise,
+    restes: classement.restes,
     reste: classement.reste,
     selection: etat.menu.map(carte).filter(Boolean),
     semaines,
@@ -41,7 +42,10 @@ export default defineEventHandler((event) => {
     semaineAffichee: affichee,
     propositions: classement.propositions
       .filter((p) => !dansLaSemaine || dansLaSemaine.has(p.id))
-      .map((p) => ({ ...carte(p.id)!, coutAjout: p.coutAjout, partages: p.partages, dansLeBudget: p.dansLeBudget }))
+      .map((p) => ({
+        ...carte(p.id)!, coutAjout: p.coutAjout, partages: p.partages, dansLeBudget: p.dansLeBudget,
+        restesUtilises: p.restesUtilises, variationRestes: p.variationRestes,
+      }))
       .filter((p) => p.id),
   }
 })
