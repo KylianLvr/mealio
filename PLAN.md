@@ -28,7 +28,8 @@ Plan validé le 4 décembre 2026.
 | Git | Tout sur la branche principale, pas de branche par étape |
 | Budget | Le site compose seul le menu sous le budget réglé avant |
 | En plus | Placard, anti-gaspillage (recettes qui partagent des ingrédients) |
-| Écran | Style « glassy dashboard » : panneaux en verre dépoli sur fond chaud flouté, navigation en pastilles, cartes arrondies. Disposition de la maquette B (`docs/maquettes/`) : tout sur un écran |
+| Écran | Style « glassy dashboard » aux couleurs sombres : panneaux en verre dépoli sur fond noir à lueurs orange, accent orange, prix en ambre, navigation en pastilles. Disposition de la maquette B (`docs/maquettes/`) : tout sur un écran |
+| Placard | Un ingrédient se range au placard depuis l'écran Ingrédients ; il ne comptera pas dans le budget ni dans la liste de courses |
 | Technologie | Nuxt 4, Bun, SQLite |
 | Tests | Uniquement la logique (quantités, budget, composition), jamais l'interface |
 
@@ -49,6 +50,7 @@ Plan validé le 4 décembre 2026.
   - [x] 5a. Catalogue Aldi : lecture hebdomadaire des rayons, produits et prix en base
   - [x] 5b. Table de prix au kilo pour les fruits et légumes frais (`server/utils/frais.ts`, estimations à corriger)
   - [x] 5c. Lien ingrédient → produit : proposition par comparaison des mots, validation une fois, recherche libre pour un remplaçant
+  - [x] 5e. Placard : marquer un ingrédient « toujours à la maison »
   - [ ] 5d. Coût d'une recette pour N personnes, prix corrigeable
 - [ ] 6. Composition du menu sous budget, avec placard et anti-gaspillage
 - [ ] 7. Liste de courses et export pour l'IA acheteuse

@@ -68,7 +68,15 @@ const SCHEMA_V2 = `
  * pour changer la base, on ajoute une version à la fin. Chaque base retient
  * le numéro de la dernière version qu'elle a reçue.
  */
-const VERSIONS = [SCHEMA_V1, SCHEMA_V2]
+/** Version 3 : le placard, c'est-à-dire les ingrédients que tu as toujours à la maison. */
+const SCHEMA_V3 = `
+  create table placard (
+    ingredient text primary key,
+    ajoute_le  text not null
+  );
+`
+
+const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3]
 
 /** Ouvre la base (« :memory: » pour les tests) et l'amène à la dernière version. */
 export function ouvrirBase(chemin: string): Base {
@@ -300,17 +308,42 @@ export function semerEstimations(base: Base, produits: ProduitEstime[], maintena
   return ajoutes
 }
 
-/** Chaque ingrédient différent des recettes, avec son nombre d'utilisations et son produit s'il est relié. */
-export function listerIngredientsDistincts(base: Base): { nom: string, utilisations: number, lien: Produit | null }[] {
+export interface IngredientDistinct {
+  nom: string
+  utilisations: number
+  /** Vrai si tu l'as toujours à la maison : il ne comptera pas dans le budget. */
+  auPlacard: boolean
+  lien: Produit | null
+}
+
+/** Chaque ingrédient différent des recettes, avec son nombre d'utilisations, son produit s'il est relié, et s'il est au placard. */
+export function listerIngredientsDistincts(base: Base): IngredientDistinct[] {
   const lignes = base.prepare(`
-    select i.nom as ingredient, count(*) as utilisations, p.*
+    select i.nom as ingredient, count(*) as utilisations, pl.ingredient is not null as au_placard, p.*
     from ingredients i
+    left join placard pl on pl.ingredient = i.nom
     left join liens l on l.ingredient = i.nom
     left join produits p on p.magasin = l.magasin and p.id = l.produit_id
     group by i.nom
     order by utilisations desc, i.nom
   `).all() as any[]
-  return lignes.map((l) => ({ nom: l.ingredient, utilisations: l.utilisations, lien: l.id ? versProduit(l) : null }))
+  return lignes.map((l) => ({
+    nom: l.ingredient,
+    utilisations: l.utilisations,
+    auPlacard: Boolean(l.au_placard),
+    lien: l.id ? versProduit(l) : null,
+  }))
+}
+
+/** Range un ingrédient au placard. Rend faux si aucune recette ne l'utilise. */
+export function mettreAuPlacard(base: Base, ingredient: string, maintenant: Date): boolean {
+  if (!base.prepare('select 1 from ingredients where nom = ?').get(ingredient)) return false
+  base.prepare('insert or ignore into placard (ingredient, ajoute_le) values (?, ?)').run(ingredient, maintenant.toISOString())
+  return true
+}
+
+export function sortirDuPlacard(base: Base, ingredient: string): void {
+  base.prepare('delete from placard where ingredient = ?').run(ingredient)
 }
 
 /** Relie un ingrédient à un produit. Rend faux si l'un des deux n'existe pas. */

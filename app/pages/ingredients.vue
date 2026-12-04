@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Écran des ingrédients : pour chaque ingrédient des recettes, le site propose
-// des produits ; tu en valides un, une seule fois, et il le retient.
+// des produits ; tu en valides un, une seule fois, et il le retient. Ce que tu
+// as toujours à la maison va « au placard » et ne comptera pas dans le budget.
 interface Produit {
   magasin: string
   id: string
@@ -12,21 +13,25 @@ interface Produit {
   uniteDeBase: string | null
 }
 
-type Filtre = 'a-relier' | 'relies' | 'tous'
+type Filtre = 'a-relier' | 'relies' | 'placard' | 'tous'
 const FILTRES: { cle: Filtre, nom: string }[] = [
   { cle: 'a-relier', nom: 'À relier' },
   { cle: 'relies', nom: 'Reliés' },
+  { cle: 'placard', nom: 'Placard' },
   { cle: 'tous', nom: 'Tous' },
 ]
 
 const { data, refresh } = await useFetch('/api/ingredients')
 const filtre = ref<Filtre>('a-relier')
 
-const visibles = computed(() => (data.value?.ingredients ?? []).filter((i) =>
-  filtre.value === 'tous' || (filtre.value === 'relies') === Boolean(i.lien),
-))
+const visibles = computed(() => (data.value?.ingredients ?? []).filter((i) => {
+  if (filtre.value === 'tous') return true
+  if (filtre.value === 'placard') return i.auPlacard
+  if (filtre.value === 'relies') return Boolean(i.lien) && !i.auPlacard
+  return !i.lien && !i.auPlacard
+}))
 
-const avecProposition = computed(() => (data.value?.ingredients ?? []).filter((i) => !i.lien && i.propositions.length).length)
+const aRelier = computed(() => (data.value?.total ?? 0) - (data.value?.relies ?? 0) - (data.value?.auPlacard ?? 0))
 
 // Le nombre de prix Aldi vient de l'état tenu par le cadre commun (app.vue).
 const { data: etat } = useNuxtData<{ prix: { total: number, avecPrix: number } }>('reserve')
@@ -52,6 +57,17 @@ async function defaire(ingredient: string) {
   await refresh()
 }
 
+async function mettreAuPlacard(ingredient: string) {
+  await $fetch('/api/placard', { method: 'POST', body: { ingredient } })
+  fermerRecherche()
+  await refresh()
+}
+
+async function sortirDuPlacard(ingredient: string) {
+  await $fetch('/api/placard', { method: 'DELETE', query: { ingredient } })
+  await refresh()
+}
+
 // Recherche libre, quand aucune proposition ne convient.
 const recherche = reactive({ pour: null as string | null, texte: '', resultats: [] as Produit[], faite: false })
 
@@ -73,25 +89,25 @@ async function chercher() {
   <main>
     <h1>Ingrédients</h1>
     <p class="sous-titre">
-      Choisis le produit qui correspond à chaque ingrédient. Les prix viennent d'Aldi ; ceux marqués
-      « estimation » ne sont pas lus en magasin et servent de point de départ.
+      Choisis le produit qui correspond à chaque ingrédient, ou range-le au placard si tu l'as toujours à la maison.
+      Les prix viennent d'Aldi ; ceux marqués « estimation » ne sont pas lus en magasin.
     </p>
 
     <div class="tuiles">
       <div class="verre tuile sombre">
-        <div class="libelle">Reliés</div>
-        <div class="valeur">{{ data?.relies ?? 0 }}</div>
+        <div class="libelle">À relier</div>
+        <div class="valeur">{{ aRelier }}</div>
         <div class="note">sur {{ data?.total ?? 0 }} ingrédients</div>
       </div>
       <div class="verre tuile">
-        <div class="libelle">À relier</div>
-        <div class="valeur">{{ (data?.total ?? 0) - (data?.relies ?? 0) }}</div>
-        <div class="note">un clic par ingrédient</div>
+        <div class="libelle">Reliés</div>
+        <div class="valeur">{{ data?.relies ?? 0 }}</div>
+        <div class="note">produit validé</div>
       </div>
       <div class="verre tuile">
-        <div class="libelle">Avec proposition</div>
-        <div class="valeur">{{ avecProposition }}</div>
-        <div class="note">parmi ceux à relier</div>
+        <div class="libelle">Au placard</div>
+        <div class="valeur">{{ data?.auPlacard ?? 0 }}</div>
+        <div class="note">hors budget</div>
       </div>
       <div class="verre tuile">
         <div class="libelle">Prix Aldi lus</div>
@@ -116,7 +132,14 @@ async function chercher() {
         <span class="gris">dans {{ i.utilisations }} recette{{ i.utilisations > 1 ? 's' : '' }}</span>
       </div>
 
-      <div v-if="i.lien" class="choix">
+      <div v-if="i.auPlacard" class="choix">
+        <span class="produit placard">Dans mon placard · hors budget</span>
+        <button class="lien" @click="sortirDuPlacard(i.nom)">
+          Sortir du placard
+        </button>
+      </div>
+
+      <div v-else-if="i.lien" class="choix">
         <span class="produit relie">
           <span class="nom-produit">{{ i.lien.nom }}</span>
           <span class="gris">{{ detailDe(i.lien) }}</span>
@@ -125,6 +148,9 @@ async function chercher() {
         </span>
         <button class="lien" @click="defaire(i.nom)">
           Changer
+        </button>
+        <button class="lien" @click="mettreAuPlacard(i.nom)">
+          Au placard
         </button>
       </div>
 
@@ -138,6 +164,9 @@ async function chercher() {
         <span v-if="!i.propositions.length" class="gris">Aucun produit au nom proche.</span>
         <button class="lien" @click="recherche.pour === i.nom ? fermerRecherche() : ouvrirRecherche(i.nom)">
           {{ recherche.pour === i.nom ? 'Fermer' : 'Chercher un autre produit' }}
+        </button>
+        <button class="lien" @click="mettreAuPlacard(i.nom)">
+          Au placard
         </button>
       </div>
 
@@ -164,18 +193,19 @@ async function chercher() {
 .ligne { display: grid; grid-template-columns: 250px 1fr; gap: 6px 18px; padding: 12px 18px; margin-bottom: 8px; }
 .ingredient .nom { display: block; font-weight: 600; font-size: 15.5px; }
 .choix { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.produit { display: inline-flex; align-items: baseline; gap: 8px; background: rgba(255, 255, 255, .1); border: 1px solid var(--bord); border-radius: 12px; padding: 7px 12px; color: inherit; font: inherit; text-align: left; transition: transform .15s, background .15s; }
+.produit { display: inline-flex; align-items: baseline; gap: 8px; background: rgba(255, 255, 255, .07); border: 1px solid var(--bord); border-radius: 12px; padding: 7px 12px; color: inherit; font: inherit; text-align: left; transition: transform .15s, background .15s, border-color .15s; }
 button.produit { cursor: pointer; }
-button.produit:hover { background: rgba(255, 255, 255, .2); transform: translateY(-1px); }
+button.produit:hover { background: rgba(255, 255, 255, .13); border-color: var(--accent); transform: translateY(-1px); }
 .produit.relie { background: var(--sombre); border-color: rgba(155, 231, 176, .5); }
+.produit.placard { background: var(--sombre); color: var(--texte-doux); }
 .nom-produit { font-weight: 600; }
 .prix { font-weight: 700; color: var(--prix); white-space: nowrap; }
-.badge { font-size: 11.5px; color: var(--prix); border: 1px solid rgba(255, 208, 138, .45); border-radius: 999px; padding: 1px 8px; }
-.lien { background: none; border: 0; color: var(--texte-doux); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; padding: 4px; text-decoration: underline; text-underline-offset: 3px; }
-.lien:hover { color: var(--texte); }
+.badge { font-size: 11.5px; color: var(--prix); border: 1px solid rgba(255, 176, 58, .45); border-radius: 999px; padding: 1px 8px; }
+.lien { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; padding: 4px 6px; }
+.lien:hover { text-decoration: underline; text-underline-offset: 3px; }
 .recherche { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.recherche input { flex: 0 0 300px; background: rgba(0, 0, 0, .25); border: 1px solid var(--bord); border-radius: 999px; padding: 9px 16px; color: inherit; font: inherit; }
+.recherche input { flex: 0 0 300px; background: rgba(0, 0, 0, .35); border: 1px solid var(--bord); border-radius: 999px; padding: 9px 16px; color: inherit; font: inherit; }
 .recherche input::placeholder { color: var(--texte-pale); }
-.recherche input:focus { outline: none; border-color: rgba(255, 255, 255, .5); }
+.recherche input:focus { outline: none; border-color: var(--accent); }
 .resultats { flex-basis: 100%; }
 </style>

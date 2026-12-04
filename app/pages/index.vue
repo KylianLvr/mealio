@@ -94,20 +94,20 @@ async function basculer(id: string) {
 
 <style scoped>
 .ligne { margin-bottom: 8px; transition: transform .15s, background .15s; }
-.ligne:hover { transform: translateY(-1px); background: rgba(255, 255, 255, .13); }
-.ligne.ouverte { background: var(--sombre); }
+.ligne:hover { transform: translateY(-1px); background: rgba(255, 255, 255, .09); }
+.ligne.ouverte { background: var(--sombre); border-color: rgba(255, 90, 54, .6); }
 .resume { display: grid; grid-template-columns: 62px 1fr auto 110px; align-items: center; gap: 14px; width: 100%; padding: 12px 18px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.minutes { font-weight: 700; font-size: 20px; letter-spacing: -.5px; }
+.minutes { font-weight: 800; font-size: 20px; letter-spacing: -.5px; color: var(--accent); }
 .minutes small { font-size: 11px; font-weight: 500; margin-left: 3px; color: var(--texte-pale); }
 .texte { min-width: 0; }
 .nom { display: block; font-weight: 600; font-size: 15.5px; }
 .sous { display: block; color: var(--texte-doux); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .etiquettes { display: flex; gap: 6px; }
-.etiquette { background: rgba(255, 255, 255, .1); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--texte-doux); white-space: nowrap; }
+.etiquette { background: rgba(255, 255, 255, .07); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--texte-doux); white-space: nowrap; }
 .droite { text-align: right; }
 .detail { padding: 2px 18px 18px 94px; }
 .titre { font-size: 11.5px; text-transform: uppercase; letter-spacing: 1.4px; color: var(--texte-pale); margin-bottom: 6px; }
 ul { margin: 0 0 12px; padding: 0; list-style: none; columns: 2; }
 li { padding: 2px 0; }
-a { color: var(--prix); font-weight: 600; text-decoration: none; }
+a { color: var(--accent); font-weight: 600; text-decoration: none; }
 </style>

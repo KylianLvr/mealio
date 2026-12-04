@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   type Produit, enregistrerFiche, enregistrerMenu, enregistrerProduits, listerIngredientsDistincts,
-  listerProduitsAvecPrix, ouvrirBase, retirerLien, semerEstimations, validerLien,
+  listerProduitsAvecPrix, mettreAuPlacard, ouvrirBase, retirerLien, semerEstimations, sortirDuPlacard, validerLien,
 } from '../server/utils/base'
 import { ESTIMATIONS_DE_DEPART } from '../server/utils/frais'
 import { decouperIngredient } from '../server/utils/hellofresh'
@@ -118,8 +118,8 @@ describe('base : estimations et liens', () => {
   test('les ingrédients distincts sont comptés, les plus utilisés d\'abord', () => {
     const { base } = baseAvecRecette()
     expect(listerIngredientsDistincts(base)).toEqual([
-      { nom: 'Oignon', utilisations: 2, lien: null },
-      { nom: 'Crème épaisse', utilisations: 1, lien: null },
+      { nom: 'Oignon', utilisations: 2, auPlacard: false, lien: null },
+      { nom: 'Crème épaisse', utilisations: 1, auPlacard: false, lien: null },
     ])
   })
 
@@ -131,6 +131,28 @@ describe('base : estimations et liens', () => {
     expect(listerIngredientsDistincts(base)[0]!.lien).toMatchObject({ magasin: 'estimation', id: 'oignon', nom: 'Oignon' })
     retirerLien(base, 'Oignon')
     expect(listerIngredientsDistincts(base)[0]!.lien).toBeNull()
+  })
+
+  test('mettre un ingrédient au placard puis l\'en sortir', () => {
+    const { base, maintenant } = baseAvecRecette()
+    expect(mettreAuPlacard(base, 'Oignon', maintenant)).toBe(true)
+    expect(mettreAuPlacard(base, 'Oignon', maintenant)).toBe(true)
+    expect(listerIngredientsDistincts(base).map((i) => [i.nom, i.auPlacard])).toEqual([['Oignon', true], ['Crème épaisse', false]])
+    sortirDuPlacard(base, 'Oignon')
+    expect(listerIngredientsDistincts(base).every((i) => !i.auPlacard)).toBe(true)
+  })
+
+  test('le placard refuse un ingrédient qu\'aucune recette n\'utilise', () => {
+    const { base, maintenant } = baseAvecRecette()
+    expect(mettreAuPlacard(base, 'Licorne', maintenant)).toBe(false)
+  })
+
+  test('un ingrédient peut être à la fois relié et au placard', () => {
+    const { base, maintenant } = baseAvecRecette()
+    semerEstimations(base, ESTIMATIONS_DE_DEPART, maintenant)
+    validerLien(base, 'Oignon', 'estimation', 'oignon', maintenant)
+    mettreAuPlacard(base, 'Oignon', maintenant)
+    expect(listerIngredientsDistincts(base)[0]).toMatchObject({ auPlacard: true, lien: { id: 'oignon' } })
   })
 
   test('refuse un lien vers un produit ou un ingrédient inconnu', () => {
@@ -156,7 +178,8 @@ describe('versions de la base', () => {
 
       const base = ouvrirBase(chemin)
       expect(listerProduitsAvecPrix(base)).toMatchObject([{ nom: 'Crème', prix: 1.5, poidsPieceG: null }])
-      expect((base.prepare('pragma user_version').get() as any).user_version).toBe(2)
+      expect((base.prepare('pragma user_version').get() as any).user_version).toBe(3)
+      expect(base.prepare('select count(*) as n from placard').get()).toEqual({ n: 0 })
       base.close()
 
       // La rouvrir ne rejoue rien.
