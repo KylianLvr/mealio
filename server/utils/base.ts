@@ -6,7 +6,8 @@ import type { FicheRecette, Menu, TypeRecette } from './hellofresh'
 
 export type Base = DatabaseSync
 
-const SCHEMA = `
+/** Version 1 : recettes, ingrédients, réglages, produits. */
+const SCHEMA_V1 = `
   create table if not exists recettes (
     id                text primary key,
     nom               text not null,
@@ -51,11 +52,40 @@ const SCHEMA = `
   );
 `
 
-/** Ouvre la base (« :memory: » pour les tests) et crée les tables si besoin. */
+/** Version 2 : poids moyen d'une pièce (un oignon, une carotte) et liens ingrédient → produit. */
+const SCHEMA_V2 = `
+  alter table produits add column poids_piece_g real;
+  create table liens (
+    ingredient text primary key,
+    magasin    text not null,
+    produit_id text not null,
+    valide_le  text not null
+  );
+`
+
+/**
+ * Les versions successives de la base. On n'en modifie jamais une existante :
+ * pour changer la base, on ajoute une version à la fin. Chaque base retient
+ * le numéro de la dernière version qu'elle a reçue.
+ */
+const VERSIONS = [SCHEMA_V1, SCHEMA_V2]
+
+/** Ouvre la base (« :memory: » pour les tests) et l'amène à la dernière version. */
 export function ouvrirBase(chemin: string): Base {
   const base = new DatabaseSync(chemin)
   base.exec('pragma foreign_keys = on')
-  base.exec(SCHEMA)
+  const { user_version: actuelle } = base.prepare('pragma user_version').get() as { user_version: number }
+  for (let numero = actuelle; numero < VERSIONS.length; numero++) {
+    base.exec('begin')
+    try {
+      base.exec(VERSIONS[numero]!)
+      base.exec(`pragma user_version = ${numero + 1}`)
+      base.exec('commit')
+    } catch (erreur) {
+      base.exec('rollback')
+      throw erreur
+    }
+  }
   return base
 }
 
@@ -207,4 +237,97 @@ export function compterProduits(base: Base, magasin: string): { total: number, a
     'select count(*) as total, count(prix) as avec_prix from produits where magasin = ?',
   ).get(magasin) as { total: number, avec_prix: number }
   return { total: ligne.total, avecPrix: ligne.avec_prix }
+}
+
+export interface Produit {
+  magasin: string
+  id: string
+  nom: string
+  marque: string | null
+  conditionnement: string | null
+  prix: number | null
+  prixDeBase: number | null
+  uniteDeBase: string | null
+  poidsPieceG: number | null
+}
+
+function versProduit(l: any): Produit {
+  return {
+    magasin: l.magasin, id: l.id, nom: l.nom, marque: l.marque, conditionnement: l.conditionnement,
+    prix: l.prix, prixDeBase: l.prix_base, uniteDeBase: l.unite_base, poidsPieceG: l.poids_piece_g,
+  }
+}
+
+/** Les produits utilisables pour estimer un coût : ceux qui ont un prix. */
+export function listerProduitsAvecPrix(base: Base): Produit[] {
+  return (base.prepare(
+    'select * from produits where prix is not null or prix_base is not null order by magasin, nom',
+  ).all() as any[]).map(versProduit)
+}
+
+export interface ProduitEstime {
+  id: string
+  nom: string
+  conditionnement: string
+  /** Prix au kilo, ou prix de la pièce quand l'unité est « pièce ». */
+  prix: number
+  unite: 'kg' | 'pièce'
+  poidsPieceG?: number
+}
+
+/**
+ * Ajoute les prix estimés de départ. Un produit déjà présent n'est pas touché,
+ * pour ne pas écraser un prix que tu aurais corrigé.
+ */
+export function semerEstimations(base: Base, produits: ProduitEstime[], maintenant: Date): number {
+  const ajouter = base.prepare(`
+    insert or ignore into produits (magasin, id, nom, conditionnement, prix, prix_base, unite_base, rayon, lu_le, poids_piece_g)
+    values ('estimation', ?, ?, ?, ?, ?, ?, 'frais', ?, ?)
+  `)
+  let ajoutes = 0
+  base.exec('begin')
+  try {
+    for (const p of produits) {
+      const bilan = ajouter.run(p.id, p.nom, p.conditionnement, p.unite === 'pièce' ? p.prix : null,
+        p.prix, p.unite, maintenant.toISOString(), p.poidsPieceG ?? null)
+      ajoutes += Number(bilan.changes)
+    }
+    base.exec('commit')
+  } catch (erreur) {
+    base.exec('rollback')
+    throw erreur
+  }
+  return ajoutes
+}
+
+/** Chaque ingrédient différent des recettes, avec son nombre d'utilisations et son produit s'il est relié. */
+export function listerIngredientsDistincts(base: Base): { nom: string, utilisations: number, lien: Produit | null }[] {
+  const lignes = base.prepare(`
+    select i.nom as ingredient, count(*) as utilisations, p.*
+    from ingredients i
+    left join liens l on l.ingredient = i.nom
+    left join produits p on p.magasin = l.magasin and p.id = l.produit_id
+    group by i.nom
+    order by utilisations desc, i.nom
+  `).all() as any[]
+  return lignes.map((l) => ({ nom: l.ingredient, utilisations: l.utilisations, lien: l.id ? versProduit(l) : null }))
+}
+
+/** Relie un ingrédient à un produit. Rend faux si l'un des deux n'existe pas. */
+export function validerLien(base: Base, ingredient: string, magasin: string, produitId: string, maintenant: Date): boolean {
+  const existe = base.prepare(`
+    select 1 where exists (select 1 from ingredients where nom = ?)
+      and exists (select 1 from produits where magasin = ? and id = ?)
+  `).get(ingredient, magasin, produitId)
+  if (!existe) return false
+  base.prepare(`
+    insert into liens (ingredient, magasin, produit_id, valide_le) values (?, ?, ?, ?)
+    on conflict(ingredient) do update set
+      magasin = excluded.magasin, produit_id = excluded.produit_id, valide_le = excluded.valide_le
+  `).run(ingredient, magasin, produitId, maintenant.toISOString())
+  return true
+}
+
+export function retirerLien(base: Base, ingredient: string): void {
+  base.prepare('delete from liens where ingredient = ?').run(ingredient)
 }

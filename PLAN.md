@@ -28,7 +28,7 @@ Plan validé le 4 décembre 2026.
 | Git | Tout sur la branche principale, pas de branche par étape |
 | Budget | Le site compose seul le menu sous le budget réglé avant |
 | En plus | Placard, anti-gaspillage (recettes qui partagent des ingrédients) |
-| Écran | Maquette B : tableau de bord sombre, tout sur un écran (`docs/maquettes/`) |
+| Écran | Style « glassy dashboard » : panneaux en verre dépoli sur fond chaud flouté, navigation en pastilles, cartes arrondies. Disposition de la maquette B (`docs/maquettes/`) : tout sur un écran |
 | Technologie | Nuxt 4, Bun, SQLite |
 | Tests | Uniquement la logique (quantités, budget, composition), jamais l'interface |
 
@@ -47,8 +47,8 @@ Plan validé le 4 décembre 2026.
 - [x] 4. Réserve de recettes : lecture du menu HelloFresh, classement par type, actualisation hebdomadaire
 - [ ] 5. Prix
   - [x] 5a. Catalogue Aldi : lecture hebdomadaire des rayons, produits et prix en base
-  - [ ] 5b. Table de prix au kilo pour les fruits et légumes frais
-  - [ ] 5c. Lien ingrédient → produit : proposition automatique, validation une fois, remplaçant si introuvable
+  - [x] 5b. Table de prix au kilo pour les fruits et légumes frais (`server/utils/frais.ts`, estimations à corriger)
+  - [x] 5c. Lien ingrédient → produit : proposition par comparaison des mots, validation une fois, recherche libre pour un remplaçant
   - [ ] 5d. Coût d'une recette pour N personnes, prix corrigeable
 - [ ] 6. Composition du menu sous budget, avec placard et anti-gaspillage
 - [ ] 7. Liste de courses et export pour l'IA acheteuse
@@ -61,6 +61,8 @@ Plan validé le 4 décembre 2026.
 - `server/utils/reserve.ts` : décide quand actualiser et enchaîne menu puis fiches de recettes.
 - `server/utils/aldi.ts` : lit une page Aldi (aucun appel réseau).
 - `server/utils/catalogue.ts` : parcourt les rayons Aldi et range les produits dans la base.
+- `server/utils/frais.ts` : prix de départ estimés des fruits, légumes et herbes frais.
+- `server/utils/rapprochement.ts` : propose les produits dont le nom ressemble à un ingrédient.
 - `server/utils/service.ts` : branche tout ça sur le site.
 - `tests/` : tests de la logique, lancés avec `bun test`.
 

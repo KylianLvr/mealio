@@ -1,0 +1,168 @@
+import { describe, expect, test } from 'bun:test'
+import { DatabaseSync } from 'node:sqlite'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  type Produit, enregistrerFiche, enregistrerMenu, enregistrerProduits, listerIngredientsDistincts,
+  listerProduitsAvecPrix, ouvrirBase, retirerLien, semerEstimations, validerLien,
+} from '../server/utils/base'
+import { ESTIMATIONS_DE_DEPART } from '../server/utils/frais'
+import { decouperIngredient } from '../server/utils/hellofresh'
+import { indexer, motsCles, noter, proposer } from '../server/utils/rapprochement'
+
+function produit(nom: string, prixDeBase: number | null = 5, id = nom): Produit {
+  return { magasin: 'aldi', id, nom, marque: null, conditionnement: null, prix: prixDeBase, prixDeBase, uniteDeBase: 'kg', poidsPieceG: null }
+}
+
+describe('motsCles', () => {
+  test('enlève accents, pluriels, petits mots et crochets', () => {
+    expect(motsCles('Crème fraîche épaisse [végétale]')).toEqual(['creme', 'epaisse'])
+    expect(motsCles('Gousse d\'ail')).toEqual(['gousse', 'ail'])
+    expect(motsCles('Haricots verts')).toEqual(['haricot', 'vert'])
+    expect(motsCles('Œufs bio')).toEqual(['oeuf'])
+  })
+  test('ne touche pas aux mots courts', () => {
+    expect(motsCles('Riz')).toEqual(['riz'])
+  })
+  test('« dés » n\'est pas le petit mot « des »', () => {
+    expect(motsCles('Dés de tomates')).toEqual(['des', 'tomate'])
+    expect(motsCles('Salade des champs')).toEqual(['salade', 'champ'])
+  })
+})
+
+describe('noter', () => {
+  test('1 pour des noms identiques, 0 sans mot commun', () => {
+    expect(noter(motsCles('Oignon rouge'), motsCles('Oignons rouges'))).toBe(1)
+    expect(noter(motsCles('Oignon rouge'), motsCles('Farfalle'))).toBe(0)
+    expect(noter([], motsCles('Farfalle'))).toBe(0)
+  })
+  test('le premier mot de l\'ingrédient compte double', () => {
+    const oignon = noter(motsCles('Oignon rouge'), motsCles('Oignon'))
+    const rouge = noter(motsCles('Oignon rouge'), motsCles('Chou rouge'))
+    expect(oignon).toBeGreaterThan(rouge)
+  })
+  test('un produit qui commence par un autre mot est moins bien noté', () => {
+    const beurre = noter(motsCles('Beurre'), motsCles('Beurre de laiterie'))
+    const croissant = noter(motsCles('Beurre'), motsCles('Croissant au beurre'))
+    expect(beurre).toBeGreaterThan(croissant)
+    expect(noter(motsCles('Tomate'), motsCles('Tomates'))).toBeGreaterThan(noter(motsCles('Tomate'), motsCles('Dés de tomates')))
+  })
+  test('un nom de produit plus long est moins bien noté', () => {
+    const court = noter(motsCles('Huile d\'olive'), motsCles('Huile d\'olive'))
+    const long = noter(motsCles('Huile d\'olive'), motsCles('Thon à l\'huile d\'olive vierge extra'))
+    expect(court).toBeGreaterThan(long)
+  })
+})
+
+describe('proposer', () => {
+  const index = indexer([
+    produit('Oignons rouges', 1.8),
+    produit('Oignons', 1.3),
+    produit('Chou rouge', 1.5),
+    produit('Crème épaisse', 4, 'creme-chere'),
+    produit('Crème épaisse', 3, 'creme-pas-chere'),
+    produit('Olives vertes', 6),
+  ])
+  test('le plus ressemblant d\'abord', () => {
+    expect(proposer('Oignon rouge', index).map((p) => p.produit.nom)).toEqual(['Oignons rouges', 'Oignons'])
+  })
+  test('à ressemblance égale, le moins cher d\'abord', () => {
+    expect(proposer('Crème fraîche épaisse', index).map((p) => p.produit.id)).toEqual(['creme-pas-chere', 'creme-chere'])
+  })
+  test('écarte les ressemblances trop faibles', () => {
+    expect(proposer('Huile d\'olive', index)).toEqual([])
+  })
+  test('respecte le nombre maximum', () => {
+    expect(proposer('Oignon rouge', index, 1)).toHaveLength(1)
+  })
+})
+
+describe('base : estimations et liens', () => {
+  function baseAvecRecette() {
+    const base = ouvrirBase(':memory:')
+    enregistrerMenu(base, { semaine: '2026-W50', recettes: [
+      { id: 'a', nom: 'A', sousTitre: null, url: 'u', image: null, minutes: 20, difficulte: 1, type: 'rapide', etiquettes: [] },
+      { id: 'b', nom: 'B', sousTitre: null, url: 'u', image: null, minutes: 20, difficulte: 1, type: 'rapide', etiquettes: [] },
+    ] })
+    const maintenant = new Date('2026-12-04T10:00:00')
+    enregistrerFiche(base, 'a', { portions: 2, ingredients: ['1 pièce(s) Oignon', '100 g Crème épaisse'].map(decouperIngredient) }, maintenant)
+    enregistrerFiche(base, 'b', { portions: 2, ingredients: ['2 pièce(s) Oignon'].map(decouperIngredient) }, maintenant)
+    enregistrerProduits(base, 'aldi', 'frais/creme', [
+      { id: '1', nom: 'Crème épaisse', marque: 'MILSANI', conditionnement: '250 g', prix: 1, prixDeBase: 4, uniteDeBase: 'kg' },
+      { id: '2', nom: 'Fenouil', marque: null, conditionnement: 'le kg', prix: null, prixDeBase: null, uniteDeBase: null },
+    ], maintenant)
+    return { base, maintenant }
+  }
+
+  test('les estimations de départ ont toutes un identifiant unique et un prix', () => {
+    const ids = ESTIMATIONS_DE_DEPART.map((p) => p.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ESTIMATIONS_DE_DEPART.every((p) => p.prix > 0 && p.id.length > 0)).toBe(true)
+  })
+
+  test('semer deux fois n\'écrase pas un prix corrigé', () => {
+    const { base, maintenant } = baseAvecRecette()
+    expect(semerEstimations(base, ESTIMATIONS_DE_DEPART, maintenant)).toBe(ESTIMATIONS_DE_DEPART.length)
+    base.prepare('update produits set prix_base = 9.99 where magasin = \'estimation\' and id = \'oignon\'').run()
+    expect(semerEstimations(base, ESTIMATIONS_DE_DEPART, maintenant)).toBe(0)
+    const oignon = listerProduitsAvecPrix(base).find((p) => p.magasin === 'estimation' && p.id === 'oignon')
+    expect(oignon).toMatchObject({ prixDeBase: 9.99, uniteDeBase: 'kg', poidsPieceG: 120, prix: null })
+  })
+
+  test('seuls les produits qui ont un prix servent au rapprochement', () => {
+    const { base } = baseAvecRecette()
+    expect(listerProduitsAvecPrix(base).map((p) => p.nom)).toEqual(['Crème épaisse'])
+  })
+
+  test('les ingrédients distincts sont comptés, les plus utilisés d\'abord', () => {
+    const { base } = baseAvecRecette()
+    expect(listerIngredientsDistincts(base)).toEqual([
+      { nom: 'Oignon', utilisations: 2, lien: null },
+      { nom: 'Crème épaisse', utilisations: 1, lien: null },
+    ])
+  })
+
+  test('valider, remplacer puis retirer un lien', () => {
+    const { base, maintenant } = baseAvecRecette()
+    semerEstimations(base, ESTIMATIONS_DE_DEPART, maintenant)
+    expect(validerLien(base, 'Oignon', 'estimation', 'oignon-rouge', maintenant)).toBe(true)
+    expect(validerLien(base, 'Oignon', 'estimation', 'oignon', maintenant)).toBe(true)
+    expect(listerIngredientsDistincts(base)[0]!.lien).toMatchObject({ magasin: 'estimation', id: 'oignon', nom: 'Oignon' })
+    retirerLien(base, 'Oignon')
+    expect(listerIngredientsDistincts(base)[0]!.lien).toBeNull()
+  })
+
+  test('refuse un lien vers un produit ou un ingrédient inconnu', () => {
+    const { base, maintenant } = baseAvecRecette()
+    expect(validerLien(base, 'Oignon', 'aldi', 'inexistant', maintenant)).toBe(false)
+    expect(validerLien(base, 'Licorne', 'aldi', '1', maintenant)).toBe(false)
+  })
+})
+
+describe('versions de la base', () => {
+  test('une base de l\'ancienne version est mise à niveau sans perdre ses données', () => {
+    const dossier = mkdtempSync(join(tmpdir(), 'mealio-test-'))
+    const chemin = join(dossier, 'ancienne.db')
+    try {
+      // Une base telle qu'elle existait avant l'ajout des versions (numéro 0, table produits sans poids).
+      const ancienne = new DatabaseSync(chemin)
+      ancienne.exec(`
+        create table produits (magasin text not null, id text not null, nom text not null, marque text, conditionnement text,
+          prix real, prix_base real, unite_base text, rayon text not null, lu_le text not null, primary key (magasin, id));
+        insert into produits (magasin, id, nom, prix, rayon, lu_le) values ('aldi', '1', 'Crème', 1.5, 'r', 'd');
+      `)
+      ancienne.close()
+
+      const base = ouvrirBase(chemin)
+      expect(listerProduitsAvecPrix(base)).toMatchObject([{ nom: 'Crème', prix: 1.5, poidsPieceG: null }])
+      expect((base.prepare('pragma user_version').get() as any).user_version).toBe(2)
+      base.close()
+
+      // La rouvrir ne rejoue rien.
+      expect(() => ouvrirBase(chemin).close()).not.toThrow()
+    } finally {
+      rmSync(dossier, { recursive: true, force: true })
+    }
+  })
+})
