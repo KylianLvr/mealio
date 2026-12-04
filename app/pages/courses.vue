@@ -1,9 +1,11 @@
 <script setup lang="ts">
-// La liste de courses de la semaine : par rayon, à cocher, prix corrigeable
-// d'un clic, et le texte à copier pour l'IA qui remplit le panier.
+// Étape 3 : la liste de courses. Par rayon, à cocher ; un clic sur un produit
+// permet d'en choisir un autre (retenu pour les semaines suivantes) ou de dire
+// qu'on l'a déjà ; un clic sur un prix permet de le corriger. En haut, le texte
+// à copier pour l'IA qui remplit le panier.
 interface Produit {
-  magasin: string, id: string, nom: string, prix: number | null, prixDeBase: number | null, uniteDeBase: string | null,
-  poidsPieceG: number | null, prixCorrige: boolean
+  magasin: string, id: string, nom: string, marque?: string | null, conditionnement?: string | null,
+  prix: number | null, prixDeBase: number | null, uniteDeBase: string | null, poidsPieceG: number | null, prixCorrige: boolean
 }
 interface Ligne { cle: string, rayon: string, quantite: string, produit: Produit, ingredients: string[], cout: number, provisoire: boolean }
 interface Vue {
@@ -33,12 +35,49 @@ async function cocher(cle: string, coche: boolean) {
   await $fetch('/api/semaine/cocher', { method: 'POST', body: { cle, coche } })
 }
 
-// Correction d'un prix (ou du poids d'une pièce), directement dans la liste.
+// Un seul panneau ouvert à la fois : choix du produit ou correction du prix.
 const correction = reactive({ cle: null as string | null, prix: '', poids: '', erreur: '' })
 function ouvrirCorrection(l: Ligne) {
+  choixProduit.cle = null
   const p = l.produit
   Object.assign(correction, { cle: l.cle, prix: String(p.prixDeBase ?? p.prix ?? '').replace('.', ','), poids: p.poidsPieceG ? String(p.poidsPieceG) : '', erreur: '' })
 }
+
+// Choisir un autre produit pour un ingrédient (ou pour un ingrédient resté sans prix).
+const choixProduit = reactive({ cle: null as string | null, ingredients: [] as string[], recherche: '', resultats: [] as Produit[] })
+async function chercher(texte: string) {
+  choixProduit.resultats = texte.trim().length < 2 ? [] : await $fetch<Produit[]>('/api/produits', { query: { q: texte } })
+}
+async function ouvrirChoix(cle: string, ingredients: string[]) {
+  correction.cle = null
+  if (choixProduit.cle === cle) {
+    choixProduit.cle = null
+    return
+  }
+  Object.assign(choixProduit, { cle, ingredients, recherche: '', resultats: [] })
+  await chercher(ingredients[0] ?? '')
+}
+let minuteurRecherche: ReturnType<typeof setTimeout> | undefined
+watch(() => choixProduit.recherche, (texte) => {
+  clearTimeout(minuteurRecherche)
+  minuteurRecherche = setTimeout(() => chercher(texte || choixProduit.ingredients[0] || ''), 300)
+})
+async function choisirProduit(p: Produit) {
+  for (const ingredient of choixProduit.ingredients) {
+    await $fetch('/api/liens', { method: 'POST', body: { ingredient, magasin: p.magasin, produitId: p.id } })
+  }
+  choixProduit.cle = null
+  await refresh()
+}
+async function dejaALaMaison() {
+  for (const ingredient of choixProduit.ingredients) {
+    await $fetch('/api/placard', { method: 'POST', body: { ingredient } })
+  }
+  choixProduit.cle = null
+  await refresh()
+}
+const detailProduit = (p: Produit) => [p.marque, p.conditionnement].filter(Boolean).join(' · ')
+const prixProduit = (p: Produit) => (p.prix !== null ? euros(p.prix) : p.prixDeBase !== null ? `${euros(p.prixDeBase)}/${p.uniteDeBase}` : '')
 const unitePrix = (p: Produit) => (p.prixDeBase !== null && p.uniteDeBase ? `€ / ${p.uniteDeBase}` : '€ le paquet')
 async function enregistrerCorrection(l: Ligne, effacer = false) {
   try {
@@ -93,8 +132,10 @@ const texteVisible = ref(false)
         <label class="case">
           <input type="checkbox" :checked="vue?.coches.includes(l.cle)" @change="cocher(l.cle, ($event.target as HTMLInputElement).checked)">
           <span class="texte">
-            <span class="nom">{{ l.produit.nom }}</span>
-            <span class="gris">{{ l.quantite }}</span>
+            <button class="nom" type="button" title="Choisir un autre produit" @click.prevent="ouvrirChoix(l.cle, l.ingredients)">
+              {{ l.produit.nom }}<span v-if="l.provisoire" class="a-verifier" title="Choisi par le site : clique pour vérifier">•</span>
+            </button>
+            <span class="gris">{{ l.quantite }}<template v-if="l.ingredients[0] !== l.produit.nom"> · pour {{ l.ingredients.join(', ') }}</template></span>
           </span>
         </label>
         <button class="cout" title="Corriger le prix" @click="correction.cle === l.cle ? (correction.cle = null) : ouvrirCorrection(l)">
@@ -109,11 +150,45 @@ const texteVisible = ref(false)
             <button v-if="l.produit.prixCorrige" class="lien" type="button" @click="enregistrerCorrection(l, true)">Revenir au prix lu</button>
           </span>
         </form>
+        <div v-if="choixProduit.cle === l.cle" class="choix">
+          <div class="propositions">
+            <button
+              v-for="p in choixProduit.resultats.filter((x) => x.id !== l.produit.id).slice(0, 4)" :key="p.magasin + p.id"
+              class="produit" @click="choisirProduit(p)"
+            >
+              <b>{{ p.nom }}</b><small>{{ detailProduit(p) }}</small><span class="prix">{{ prixProduit(p) }}</span>
+            </button>
+          </div>
+          <input v-model="choixProduit.recherche" placeholder="Chercher un autre produit…">
+          <span class="boutons">
+            <button v-if="l.provisoire" class="lien" @click="choisirProduit(l.produit)">✓ Garder « {{ l.produit.nom }} »</button>
+            <button class="lien" @click="dejaALaMaison">Je l'ai déjà à la maison</button>
+          </span>
+        </div>
       </div>
     </section>
 
     <p v-if="vue?.valide && vue?.achats.placard.length" class="note">Déjà au placard : {{ vue.achats.placard.join(', ') }}.</p>
-    <p v-if="vue?.valide && manquants.length" class="note">Sans prix, à trouver en plus : {{ manquants.join(', ') }}.</p>
+    <section v-if="vue?.valide && manquants.length" class="rayon verre">
+      <h2>Sans produit trouvé</h2>
+      <div v-for="m in manquants" :key="m" class="article">
+        <span class="texte">
+          <button class="nom" type="button" @click="ouvrirChoix(`manquant|${m}`, [m])">{{ m }}</button>
+          <span class="gris">clique pour choisir un produit</span>
+        </span>
+        <span />
+        <div v-if="choixProduit.cle === `manquant|${m}`" class="choix">
+          <div class="propositions">
+            <button v-for="p in choixProduit.resultats.slice(0, 4)" :key="p.magasin + p.id" class="produit" @click="choisirProduit(p)">
+              <b>{{ p.nom }}</b><small>{{ detailProduit(p) }}</small><span class="prix">{{ prixProduit(p) }}</span>
+            </button>
+            <span v-if="!choixProduit.resultats.length" class="gris">Aucun produit au nom proche : cherche autrement.</span>
+          </div>
+          <input v-model="choixProduit.recherche" placeholder="Chercher un produit…">
+          <span class="boutons"><button class="lien" @click="dejaALaMaison">Je l'ai déjà à la maison</button></span>
+        </div>
+      </div>
+    </section>
 
     <template v-if="vue?.valide && vue?.achats.lignes.length">
       <button class="lien" @click="texteVisible = !texteVisible">{{ texteVisible ? 'Masquer le texte copié' : 'Voir le texte copié' }}</button>
@@ -133,7 +208,17 @@ h2 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing
 .case { display: flex; align-items: center; gap: 12px; cursor: pointer; }
 .case input { width: 20px; height: 20px; accent-color: var(--vert); }
 .texte { display: flex; flex-direction: column; }
-.nom { font-weight: 600; }
+.nom { font-weight: 600; font: inherit; font-weight: 600; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; color: inherit; }
+.nom:hover { color: var(--vert-fonce); text-decoration: underline; text-underline-offset: 3px; }
+.a-verifier { color: var(--orange); margin-left: 5px; }
+.choix { grid-column: 1 / 3; display: flex; flex-direction: column; gap: 10px; background: var(--vert-clair); border-radius: 12px; padding: 12px 14px; }
+.propositions { display: flex; flex-wrap: wrap; gap: 8px; }
+.produit { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; background: #fff; border: 1.5px solid transparent; border-radius: 12px; padding: 8px 12px; font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+.produit:hover { border-color: var(--vert); }
+.produit small { color: var(--texte-doux); font-size: 12px; }
+.produit .prix { color: var(--orange); font-weight: 700; font-size: 13px; }
+.choix input { padding: 9px 14px; border-radius: 999px; border: 1.5px solid var(--bord); font: inherit; background: #fff; }
+.choix input:focus { outline: none; border-color: var(--vert); }
 .article.coche .texte { opacity: .4; text-decoration: line-through; }
 .cout { border: 0; background: none; font: inherit; font-weight: 700; cursor: pointer; color: var(--texte); }
 .cout:hover { color: var(--orange); }

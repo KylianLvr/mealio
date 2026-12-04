@@ -142,7 +142,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', surEchap))
       </div>
 
       <div class="bloc pied">
-        <NuxtLink to="/ingredients" class="lien" @click="fermer">Valider mes produits →</NuxtLink>
         <button class="lien" :disabled="actualisationLancee" @click="forcerActualisation">
           {{ actualisationLancee ? 'Mise à jour lancée' : 'Mettre à jour recettes et prix' }}
         </button>
