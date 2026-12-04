@@ -4,7 +4,7 @@
 interface Carte { id: string, nom: string, sousTitre: string | null, image: string | null, minutes: number | null, etiquettes: string[], cout: number }
 interface Choix {
   reglages: { budget: number, personnes: number, repas: number }
-  valide: boolean, total: number, totalUtilise: number, reste: number, selection: Carte[]
+  valide: boolean, total: number, totalUtilise: number, valeurRestes: number, reste: number, selection: Carte[]
 }
 
 const { data: choix, refresh } = await useFetch<Choix>('/api/choix', { key: 'choix' })
@@ -59,7 +59,7 @@ const remplissage = computed(() => Math.min(100, ((choix.value?.total ?? 0) / Ma
           <div class="jauge"><i :class="{ rouge: choix.reste < 0 }" :style="{ width: `${remplissage}%` }" /></div>
           <p class="detail-cout">
             Tu cuisines pour <b>{{ euros(choix.totalUtilise) }}</b> cette semaine ;
-            <b>{{ euros(Math.max(0, choix.total - choix.totalUtilise)) }}</b> restent dans les paquets entamés (sauces, épices, fromages…), réutilisables ensuite.
+            <b>{{ euros(choix.valeurRestes) }}</b> resteront dans les paquets entamés : ce qui se garde (sauces, épices, riz…) ira au garde-manger après les courses.
           </p>
         </div>
         <div class="actions">

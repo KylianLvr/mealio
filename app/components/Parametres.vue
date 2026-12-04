@@ -18,7 +18,13 @@ const MAGASINS: { cle: Magasin, nom: string, detail: string }[] = [
   { cle: 'aldi', nom: 'Aldi', detail: 'prix lus' },
 ]
 
-const { data: semaine } = await useFetch<{ reglages: Reglages }>('/api/semaine', { key: 'parametres-semaine' })
+interface Reste { magasin: string, id: string, nom: string, quantite: string, expireLe: string }
+const { data: semaine, refresh: relireSemaine } = await useFetch<{ reglages: Reglages, gardeManger: Reste[] }>('/api/semaine', { key: 'parametres-semaine' })
+async function retirerReste(r: Reste) {
+  await $fetch('/api/stock', { method: 'DELETE', query: { magasin: r.magasin, id: r.id } })
+  await relireSemaine()
+}
+const jusquAu = (date: string) => new Date(date).toLocaleDateString('fr-BE', { day: 'numeric', month: 'short' })
 const reglages = reactive<Reglages>({ ...(semaine.value?.reglages ?? { budget: 60, personnes: 2, repas: 5, types: [], magasin: 'colruyt' }) })
 
 let minuteur: ReturnType<typeof setTimeout> | undefined
@@ -141,6 +147,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', surEchap))
         </div>
       </div>
 
+      <div class="bloc">
+        <h3>Garde-manger <small>restes qui se gardent, utilisés d'abord</small></h3>
+        <p v-if="!semaine?.gardeManger.length" class="vide-stock">
+          Vide pour l'instant. Après tes courses, clique « J'ai fait mes courses » : les restes de sauces, épices, riz, pâtes… viendront ici.
+        </p>
+        <div v-for="r in semaine?.gardeManger" :key="r.magasin + r.id" class="reste">
+          <span><b>{{ r.nom }}</b> <small>{{ r.quantite }} · jusqu'au {{ jusquAu(r.expireLe) }}</small></span>
+          <button title="Il n'y en a plus" @click="retirerReste(r)">×</button>
+        </div>
+      </div>
+
       <div class="bloc pied">
         <button class="lien" :disabled="actualisationLancee" @click="forcerActualisation">
           {{ actualisationLancee ? 'Mise à jour lancée' : 'Mettre à jour recettes et prix' }}
@@ -183,5 +200,11 @@ h3 small { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .suggestions button { border: 0; background: #f1efe7; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13.5px; cursor: pointer; }
 .suggestions button:hover { background: var(--vert-clair); color: var(--vert-fonce); }
+.vide-stock { margin: 0; font-size: 13.5px; color: var(--texte-doux); }
+.reste { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--bord); font-size: 14px; }
+.reste:last-child { border-bottom: 0; }
+.reste small { color: var(--texte-doux); }
+.reste button { border: 0; background: none; font-size: 18px; color: var(--texte-pale); cursor: pointer; }
+.reste button:hover { color: #c8412b; }
 .pied { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 </style>

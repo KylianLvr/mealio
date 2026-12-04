@@ -1,7 +1,10 @@
 // La base de données : un simple fichier SQLite sur le Mac.
 // « node:sqlite » est fourni d'origine par Node et par Bun, rien à installer.
 import { DatabaseSync } from 'node:sqlite'
+import type { EntreeStock, ListeAchats, Stock } from './achats'
 import type { ProduitMagasin } from './aldi'
+import type { UniteBesoin } from './cout'
+import { semainesDeConservation } from './garde-manger'
 import type { DetailsRecette, FicheRecette, Menu, TypeRecette } from './hellofresh'
 
 export type Base = DatabaseSync
@@ -141,7 +144,20 @@ const SCHEMA_V8 = `
     select derniere_semaine, id from recettes where derniere_semaine is not null;
 `
 
-const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8]
+/** Version 9 : le garde-manger, ce qui reste des paquets qui se gardent après les courses. */
+const SCHEMA_V9 = `
+  create table stock (
+    magasin    text not null,
+    produit_id text not null,
+    quantite   real not null,
+    unite      text not null,
+    mis_le     text not null,
+    expire_le  text not null,
+    primary key (magasin, produit_id)
+  );
+`
+
+const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9]
 
 /** Ouvre la base (« :memory: » pour les tests) et l'amène à la dernière version. */
 export function ouvrirBase(chemin: string): Base {
@@ -632,4 +648,67 @@ export function semerPlacard(base: Base, noms: string[], maintenant: Date): numb
   // On ne marque le placard comme semé qu'une fois des recettes connues, sinon rien n'aurait pu être rangé.
   if (base.prepare('select 1 from ingredients limit 1').get()) ecrireReglage(base, 'placard.seme', maintenant.toISOString())
   return ranges
+}
+
+/** Une ligne du garde-manger, pour l'écran ⚙. */
+export interface LigneStock extends EntreeStock {
+  /** Jusqu'à quand le reste est gardé. */
+  expireLe: string
+}
+
+/** Le garde-manger tel qu'il est maintenant (ce qui a passé sa date est ignoré). */
+export function listerStock(base: Base, maintenant: Date): LigneStock[] {
+  const magasin = lireMagasinChoisi(base)
+  const ecart = ecartDuMagasin(base, magasin)
+  const lignes = base.prepare(`
+    select s.quantite, s.unite as unite_stock, s.expire_le, ${COLONNES_PRODUIT}
+    from stock s join produits p on p.magasin = s.magasin and p.id = s.produit_id
+    ${JOINTURE_CORRECTIONS}
+    where s.expire_le > ? and s.quantite > 0
+    order by p.nom
+  `).all(maintenant.toISOString()) as any[]
+  return lignes.map((l) => ({
+    produit: versProduit(l, magasin, ecart), quantite: l.quantite, unite: l.unite_stock as UniteBesoin, expireLe: l.expire_le,
+  }))
+}
+
+export function lireStock(base: Base, maintenant: Date): Stock {
+  return new Map(listerStock(base, maintenant).map((e) => [`${e.produit.magasin}|${e.produit.id}`, e]))
+}
+
+export function retirerDuStock(base: Base, magasin: string, produitId: string): void {
+  base.prepare('delete from stock where magasin = ? and produit_id = ?').run(magasin, produitId)
+}
+
+/**
+ * Après les courses : ce qui restera des produits qui se gardent va au
+ * garde-manger (en remplaçant l'ancien reste, déjà compté dans le calcul) ; un
+ * produit entièrement utilisé, ou frais, en sort. Rend le nombre de restes gardés.
+ */
+export function enregistrerCourses(base: Base, achats: ListeAchats, maintenant: Date): number {
+  const ecrire = base.prepare(`
+    insert into stock (magasin, produit_id, quantite, unite, mis_le, expire_le) values (?, ?, ?, ?, ?, ?)
+    on conflict(magasin, produit_id) do update set
+      quantite = excluded.quantite, unite = excluded.unite, mis_le = excluded.mis_le, expire_le = excluded.expire_le
+  `)
+  const effacer = base.prepare('delete from stock where magasin = ? and produit_id = ?')
+  let gardes = 0
+  base.exec('begin')
+  try {
+    for (const l of achats.lignes) {
+      const semaines = semainesDeConservation(l.produit)
+      if (semaines && l.resteApres > 1e-6) {
+        const expire = new Date(maintenant.getTime() + semaines * 7 * 24 * 3600 * 1000)
+        ecrire.run(l.produit.magasin, l.produit.id, l.resteApres, l.unite, maintenant.toISOString(), expire.toISOString())
+        gardes++
+      } else {
+        effacer.run(l.produit.magasin, l.produit.id)
+      }
+    }
+    base.exec('commit')
+  } catch (erreur) {
+    base.exec('rollback')
+    throw erreur
+  }
+  return gardes
 }

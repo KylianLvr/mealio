@@ -1,7 +1,7 @@
 // Chiffrage : réunit les recettes de la base, tes choix de produits et le
 // calcul de coût, pour donner le prix estimé de chaque recette.
 import {
-  type Base, type RecetteReserve, listerIngredientsDistincts, listerProduitsAvecPrix, listerRecettes,
+  type Base, type RecetteReserve, lireStock, listerIngredientsDistincts, listerProduitsAvecPrix, listerRecettes,
 } from './base'
 import { type Choix, type LigneRecette, type RecetteChiffree, chiffrerRecette } from './cout'
 import type { TypeRecette } from './hellofresh'
@@ -15,6 +15,10 @@ import { proposerRemplacants } from './remplacements'
  */
 export function preparerChoix(base: Base): (nom: string) => Choix {
   const index = indexer(listerProduitsAvecPrix(base))
+  // Les produits du garde-manger : à ressemblance proche, on préfère celui qu'on a déjà.
+  const enStock = new Set(lireStock(base, new Date()).keys())
+  const meilleur = <T extends { note: number, produit: { magasin: string, id: string } }>(liste: T[]): T | undefined =>
+    liste.find((p) => enStock.has(`${p.produit.magasin}|${p.produit.id}`) && p.note >= (liste[0]?.note ?? 0) - 0.15) ?? liste[0]
   const connus = new Map(listerIngredientsDistincts(base).map((i) => [i.nom, i]))
   const dejaCalcules = new Map<string, Choix>()
 
@@ -26,9 +30,9 @@ export function preparerChoix(base: Base): (nom: string) => Choix {
       else if (ingredient?.sansLui) choix = { statut: 'sans', produit: null }
       else if (ingredient?.lien) choix = { statut: 'valide', produit: ingredient.lien }
       else {
-        const proposition = proposer(nom, index, 1)[0]
+        const proposition = meilleur(proposer(nom, index, 5))
         // Rien au nom proche : on prend le meilleur remplaçant (guanciale → lardons…).
-        const remplacant = proposition ? undefined : proposerRemplacants(nom, index, 1)[0]
+        const remplacant = proposition ? undefined : meilleur(proposerRemplacants(nom, index, 4))
         choix = proposition
           ? { statut: 'provisoire', produit: proposition.produit }
           : remplacant

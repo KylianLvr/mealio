@@ -113,7 +113,9 @@ function baseAvecRecettes() {
 describe('la semaine dans la base', () => {
   test('sans rien d\'enregistré : réglages par défaut et menu vide', () => {
     const base = baseAvecRecettes()
-    expect(lireSemaine(base)).toEqual({ reglages: REGLAGES_PAR_DEFAUT, menu: [], verrouillees: [], coches: [], graine: 1, valide: false })
+    expect(lireSemaine(base)).toEqual({
+      reglages: REGLAGES_PAR_DEFAUT, menu: [], verrouillees: [], coches: [], graine: 1, valide: false, coursesFaites: null, stockAvant: null,
+    })
     expect(vueSemaine(base).menu).toEqual([])
   })
 
@@ -178,5 +180,52 @@ describe('htmlNotes', () => {
     expect(html).toBe('<h1>Courses Colruyt du 6 décembre</h1>'
       + '<h3>Épicerie</h3><ul><li>Sel &amp; poivre &lt;fin&gt; — 2 paquets de 250 g</li></ul>'
       + '<h3>Laitiers</h3><ul><li>Crème — 1 paquet de 250 g</li></ul>')
+  })
+})
+
+describe('« J\'ai fait mes courses » et le garde-manger', () => {
+  test('les restes qui se gardent vont au garde-manger, une seule fois, et la liste de la semaine ne change pas', async () => {
+    const { listerStock } = await import('../server/utils/base')
+    const { marquerCoursesFaites, nouvelleSemaine } = await import('../server/utils/semaine')
+    const base = baseAvecRecettes()
+    // Le riz (rayon « pates ») se garde ; la crème (« laitiers ») non.
+    enregistrerSemaine(base, { ...lireSemaine(base), reglages: { ...REGLAGES_PAR_DEFAUT, magasin: 'aldi' }, menu: ['c'] })
+    expect(marquerCoursesFaites(base, new Date())).toBeNull() // pas encore validée
+    validerSelection(base, true)
+    const avant = vueSemaine(base).achats.total
+    expect(marquerCoursesFaites(base, new Date())).toBe(1)
+    expect(marquerCoursesFaites(base, new Date())).toBeNull() // déjà fait
+    expect(listerStock(base, new Date()).map((e) => [e.produit.nom, Math.round(e.quantite * 1000)])).toEqual([['Riz', 850]])
+    // La liste de cette semaine reste celle d'avant les courses.
+    expect(vueSemaine(base).achats.total).toBe(avant)
+    expect(vueSemaine(base).coursesFaites).not.toBeNull()
+
+    // Semaine suivante : le riz vient du garde-manger.
+    nouvelleSemaine(base)
+    enregistrerSemaine(base, { ...lireSemaine(base), menu: ['d'] })
+    const riz = vueSemaine(base).achats.lignes.find((l) => l.produit.nom === 'Riz')!
+    expect(riz).toMatchObject({ paquets: 0, cout: 0 })
+    expect(vueSemaine(base).gardeManger.map((g) => g.nom)).toEqual(['Riz'])
+  })
+})
+
+describe('liste pour l\'agent avec le garde-manger', () => {
+  test('ce qui vient entièrement du garde-manger n\'est pas réclamé', () => {
+    const deja = achat({ paquets: 0, cout: 0, produit: { ...achat({}).produit, nom: 'Mayonnaise' } })
+    const achats = { lignes: [achat({}), deja], total: 1, totalUtilise: 0.4, manquants: [], placard: ['Sel'], sans: [], valeurRestes: 0, stockNonUtilise: [] }
+    const texte = texteExport(achats as any, { ...REGLAGES_PAR_DEFAUT, magasin: 'aldi' }, ['Pâtes'])
+    expect(texte).toContain('☐ Crème')
+    expect(texte).not.toContain('☐ Mayonnaise')
+    expect(quantiteLisible(deja)).toBe('déjà chez toi')
+  })
+})
+
+describe('resteLisible', () => {
+  test('restes du garde-manger', async () => {
+    const { resteLisible } = await import('../server/utils/semaine')
+    expect(resteLisible(0.45, 'l')).toBe('≈ 450 ml')
+    expect(resteLisible(1.25, 'kg')).toBe('≈ 1,25 kg')
+    expect(resteLisible(3, 'pièce')).toBe('3 pièces')
+    expect(resteLisible(0.4, 'paquet')).toBe('≈ 40 % d\'un paquet')
   })
 })

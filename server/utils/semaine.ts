@@ -2,9 +2,10 @@
 // menu retenu et la liste de courses qui en découle. Tout est rangé dans la
 // table « reglages », sous une seule clé.
 import type { LigneAchat, ListeAchats } from './achats'
-import { calculerAchats } from './achats'
+import { type EntreeStock, type Stock, calculerAchats } from './achats'
 import {
-  type Base, type Magasin, MAGASINS, ecartColruyt, ecrireMagasinChoisi, ecrireReglage, lireMagasinChoisi, lirePaniersReels, lireReglage,
+  type Base, type Magasin, MAGASINS, ecartColruyt, ecrireMagasinChoisi, ecrireReglage, enregistrerCourses, lireMagasinChoisi,
+  lirePaniersReels, lireReglage, lireStock, listerProduitsAvecPrix, listerStock,
 } from './base'
 import { preparerChoix, lireLignesParRecette, listerRecettesChiffrees } from './chiffrage'
 import type { TypeRecette } from './hellofresh'
@@ -33,6 +34,13 @@ export interface EtatSemaine {
   graine: number
   /** Vrai une fois ta sélection validée : la liste de courses est alors calculée. */
   valide: boolean
+  /** Date à laquelle tu as dit « J'ai fait mes courses » pour cette sélection, sinon null. */
+  coursesFaites: string | null
+  /**
+   * Le garde-manger tel qu'il était avant ces courses : la liste de la semaine reste
+   * calculée avec lui, sans compter comme « déjà chez toi » ce que tu viens d'acheter.
+   */
+  stockAvant: { cle: string, quantite: number, unite: string }[] | null
 }
 
 export const REGLAGES_PAR_DEFAUT: Reglages = { budget: 60, personnes: 2, repas: 5, types: [], magasin: 'colruyt' }
@@ -72,6 +80,8 @@ export function lireSemaine(base: Base): EtatSemaine {
     coches: liste(brut?.coches),
     graine: Number.isInteger(brut?.graine) ? brut.graine : 1,
     valide: brut?.valide === true,
+    coursesFaites: typeof brut?.coursesFaites === 'string' ? brut.coursesFaites : null,
+    stockAvant: Array.isArray(brut?.stockAvant) ? brut.stockAvant : null,
   }
 }
 
@@ -102,7 +112,7 @@ export function ajouterALaSelection(base: Base, recetteId: string): EtatSemaine 
   const etat = lireSemaine(base)
   const existe = base.prepare('select 1 from recettes where id = ?').get(recetteId)
   if (!existe || etat.menu.includes(recetteId)) return etat
-  const suivant = { ...etat, menu: [...etat.menu, recetteId], valide: false, coches: [] }
+  const suivant = { ...etat, menu: [...etat.menu, recetteId], valide: false, coches: [], coursesFaites: null, stockAvant: null }
   enregistrerSemaine(base, suivant)
   return suivant
 }
@@ -116,7 +126,65 @@ export function retirerDeLaSelection(base: Base, recetteId: string): EtatSemaine
     verrouillees: etat.verrouillees.filter((id) => id !== recetteId),
     valide: false,
     coches: [],
+    coursesFaites: null,
+    stockAvant: null,
   }
+  enregistrerSemaine(base, suivant)
+  return suivant
+}
+
+/**
+ * Le garde-manger à utiliser pour la liste de la semaine : celui d'avant les
+ * courses si elles sont faites, sinon celui d'aujourd'hui.
+ */
+export function stockDeLaSemaine(base: Base, etat: EtatSemaine, maintenant: Date): Stock {
+  if (!etat.coursesFaites || !etat.stockAvant) return lireStock(base, maintenant)
+  const produits = new Map(listerProduitsAvecPrix(base).map((p) => [`${p.magasin}|${p.id}`, p]))
+  const stock: Stock = new Map()
+  for (const e of etat.stockAvant) {
+    const produit = produits.get(e.cle)
+    if (produit) stock.set(e.cle, { produit, quantite: e.quantite, unite: e.unite as EntreeStock['unite'] })
+  }
+  return stock
+}
+
+/** Les achats de la sélection, avec le garde-manger de la semaine. */
+function achatsDeLaSelection(base: Base, etat: EtatSemaine, maintenant: Date) {
+  const lignes = lireLignesParRecette(base)
+  const recettes = base.prepare('select id, nom, portions from recettes').all() as { id: string, nom: string, portions: number | null }[]
+  const parId = new Map(recettes.map((r) => [r.id, r]))
+  const menu = etat.menu.map((id) => parId.get(id)).filter((r) => r !== undefined)
+  return calculerAchats(
+    menu.map((r) => ({ id: r.id, nom: r.nom, portions: r.portions ?? 2, lignes: lignes.get(r.id) ?? [] })),
+    etat.reglages.personnes,
+    preparerChoix(base),
+    stockDeLaSemaine(base, etat, maintenant),
+  )
+}
+
+/**
+ * « J'ai fait mes courses » : les restes des produits qui se gardent vont au
+ * garde-manger, pour les semaines suivantes. Une seule fois par sélection.
+ * Rend le nombre de restes gardés, ou null si ce n'est pas possible.
+ */
+export function marquerCoursesFaites(base: Base, maintenant: Date): number | null {
+  const etat = lireSemaine(base)
+  if (!etat.valide || etat.coursesFaites) return null
+  const avant = lireStock(base, maintenant)
+  const achats = achatsDeLaSelection(base, etat, maintenant)
+  const gardes = enregistrerCourses(base, achats, maintenant)
+  enregistrerSemaine(base, {
+    ...etat,
+    coursesFaites: maintenant.toISOString(),
+    stockAvant: [...avant.entries()].map(([cle, e]) => ({ cle, quantite: e.quantite, unite: e.unite })),
+  })
+  return gardes
+}
+
+/** Commencer une nouvelle semaine : sélection vidée ; garde-manger, placard et réglages restent. */
+export function nouvelleSemaine(base: Base): EtatSemaine {
+  const etat = lireSemaine(base)
+  const suivant = { ...etat, menu: [], verrouillees: [], coches: [], valide: false, coursesFaites: null, stockAvant: null }
   enregistrerSemaine(base, suivant)
   return suivant
 }
@@ -182,6 +250,7 @@ const euros = (montant: number) => `${montant.toFixed(2).replace('.', ',')} €`
 
 /** Quantité lisible d'une ligne d'achat : « 2 × Crème (250 g) », « ≈ 360 g », « 3 pièces ». */
 export function quantiteLisible(ligne: LigneAchat): string {
+  if (ligne.paquets === 0) return 'déjà chez toi'
   if (ligne.paquets !== null) {
     const etiquette = ligne.produit.conditionnement ? ` de ${ligne.produit.conditionnement}` : ''
     return `${ligne.paquets} paquet${ligne.paquets > 1 ? 's' : ''}${etiquette}`
@@ -224,7 +293,9 @@ const NOMS_MAGASINS: Record<Magasin, { nom: string, site: string }> = {
  */
 export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: string[]): string {
   const magasin = NOMS_MAGASINS[reglages.magasin]
-  const lignes = achats.lignes.map((l) => {
+  const aAcheter = achats.lignes.filter((l) => l.cout > 0 || l.paquets !== 0)
+  const dejaLa = achats.lignes.filter((l) => !(l.cout > 0 || l.paquets !== 0)).map((l) => l.produit.nom)
+  const lignes = aAcheter.map((l) => {
     if (reglages.magasin === 'colruyt') {
       // Pour Colruyt, on décrit le besoin des recettes : les noms de produits Aldi égarent l'agent.
       const besoins = l.besoins.map((b) => `${quantiteRecette(b.quantite, b.unite)} ${b.ingredient}`).join(' + ')
@@ -239,7 +310,7 @@ export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: s
     return [
       `Liste de courses Aldi — ${recettes.length} repas pour ${reglages.personnes} personne${reglages.personnes > 1 ? 's' : ''}, estimation ${euros(achats.total)} (budget ${euros(reglages.budget)}).`,
       '',
-      ...achats.lignes.map((l) => `☐ ${l.produit.nom} : ${quantiteLisible(l)}`),
+      ...achats.lignes.filter((l) => l.cout > 0 || l.paquets !== 0).map((l) => `☐ ${l.produit.nom} : ${quantiteLisible(l)}`),
       ...(achats.manquants.length
         ? ['', `À trouver en plus : ${[...new Set(achats.manquants.map((m) => m.ingredient))].join(', ')}.`]
         : []),
@@ -269,7 +340,9 @@ export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: s
     '',
     'Liste :',
     ...lignes,
-    ...(achats.placard.length ? ['', `Déjà à la maison, ne pas acheter : ${achats.placard.join(', ')}.`] : []),
+    ...(achats.placard.length || dejaLa.length
+      ? ['', `Déjà à la maison, ne pas acheter : ${[...achats.placard, ...dejaLa].join(', ')}.`]
+      : []),
     ...(achats.manquants.length
       ? ['', `À chercher en plus (je n'ai pas de prix) : ${[...new Set(achats.manquants.map((m) => m.ingredient))].join(', ')}.`]
       : []),
@@ -286,10 +359,21 @@ export function htmlNotes(lignes: (LigneAchat & { rayon: string })[], magasin: s
   const echapper = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const date = aujourdHui.toLocaleDateString('fr-BE', { day: 'numeric', month: 'long' })
   const rayons = new Map<string, LigneAchat[]>()
-  for (const l of lignes) rayons.set(l.rayon, [...(rayons.get(l.rayon) ?? []), l])
+  // Ce qui vient entièrement du garde-manger n'est pas à acheter.
+  for (const l of lignes.filter((x) => x.cout > 0 || x.paquets !== 0)) rayons.set(l.rayon, [...(rayons.get(l.rayon) ?? []), l])
   const blocs = [...rayons.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([rayon, articles]) =>
     `<h3>${echapper(rayon)}</h3><ul>${articles.map((l) => `<li>${echapper(l.produit.nom)} — ${echapper(quantiteLisible(l))}</li>`).join('')}</ul>`)
   return `<h1>Courses ${echapper(magasin)} du ${echapper(date)}</h1>${blocs.join('')}`
+}
+
+/** Un reste du garde-manger, lisible : « ≈ 450 ml », « ≈ 850 g », « 3 pièces », « ≈ 40 % d'un paquet ». */
+export function resteLisible(quantite: number, unite: string): string {
+  if (unite === 'kg' || unite === 'l') {
+    const petit = unite === 'kg' ? 'g' : 'ml'
+    return quantite >= 1 ? `≈ ${quantite.toFixed(2).replace('.', ',')} ${unite}` : `≈ ${Math.max(5, Math.round(quantite * 1000 / 5) * 5)} ${petit}`
+  }
+  if (unite === 'pièce') return `${Math.round(quantite)} pièce${Math.round(quantite) > 1 ? 's' : ''}`
+  return quantite >= 1 ? `≈ ${Math.round(quantite * 10) / 10} paquet${quantite >= 2 ? 's' : ''}` : `≈ ${Math.round(quantite * 100)} % d'un paquet`
 }
 
 /** Tout ce que l'écran de la semaine affiche. */
@@ -299,13 +383,8 @@ export function vueSemaine(base: Base) {
   const chiffrees = new Map(listerRecettesChiffrees(base, personnes).map((r) => [r.id, r]))
   const menu = etat.menu.map((id) => chiffrees.get(id)).filter((r) => r !== undefined)
 
-  const choisir = preparerChoix(base)
-  const lignes = lireLignesParRecette(base)
-  const achats = calculerAchats(
-    menu.map((r) => ({ id: r.id, nom: r.nom, portions: r.portions ?? 2, lignes: lignes.get(r.id) ?? [] })),
-    personnes,
-    choisir,
-  )
+  const maintenant = new Date()
+  const achats = achatsDeLaSelection(base, etat, maintenant)
 
   // Anti-gaspillage : les produits que plusieurs recettes se partagent.
   const partages = achats.lignes
@@ -315,6 +394,11 @@ export function vueSemaine(base: Base) {
   return {
     reglages: etat.reglages,
     valide: etat.valide,
+    coursesFaites: etat.coursesFaites,
+    // Le garde-manger d'aujourd'hui (pour ⚙ et l'écran Courses).
+    gardeManger: listerStock(base, maintenant).map((e) => ({
+      magasin: e.produit.magasin, id: e.produit.id, nom: e.produit.nom, quantite: resteLisible(e.quantite, e.unite), expireLe: e.expireLe,
+    })),
     verrouillees: etat.verrouillees.filter((id) => etat.menu.includes(id)),
     coches: etat.coches,
     menu: menu.map((r) => ({

@@ -84,3 +84,13 @@ describe('anti-gaspillage : finir les paquets entamés', () => {
     expect(c.restes).toEqual([{ produit: 'Crème', valeur: 0.6 }, { produit: 'Farfalle', valeur: 0.6 }])
   })
 })
+
+describe('anti-gaspillage avec le garde-manger', () => {
+  test('une recette qui utilise un reste du garde-manger passe en tête, et le dit', () => {
+    const stock = new Map([['aldi|Saumon', { produit: PRODUITS.Saumon!, quantite: 0.25, unite: 'kg' as const }]])
+    const c = classerCandidats(TOUTES, [], 2, 50, choisir, stock)
+    expect(c.propositions[0]!.id).toBe('saumon')
+    expect(c.propositions[0]!.restesUtilises[0]).toEqual({ produit: 'Saumon', valeur: 6 })
+    expect(c.restes[0]).toEqual({ produit: 'Saumon', valeur: 6 })
+  })
+})

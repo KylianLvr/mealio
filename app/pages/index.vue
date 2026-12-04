@@ -16,6 +16,7 @@ interface Choix {
   semaineAffichee: string | null
   total: number, totalUtilise: number, reste: number, selection: { id: string }[], propositions: Carte[]
   restes: { produit: string, valeur: number }[]
+  valeurRestes: number
 }
 
 const FILTRES: { cle: TypeRecette, nom: string }[] = [
@@ -112,8 +113,8 @@ async function ajouterDepuisFiche() {
       <NuxtLink to="/selection" class="btn">Ma sélection →</NuxtLink>
     </div>
 
-    <p v-if="nombre && choix!.restes.length" class="restes verre">
-      ♻ <b>{{ euros(choix!.total - choix!.totalUtilise) }}</b> de produits resteraient dans tes paquets entamés
+    <p v-if="choix!.restes.length" class="restes verre">
+      ♻ <b>{{ euros(choix!.valeurRestes) }}</b> de produits resteraient (paquets entamés et garde-manger)
       ({{ choix!.restes.slice(0, 4).map((r) => r.produit.toLowerCase()).join(', ') }}<template v-if="choix!.restes.length > 4">…</template>) :
       les recettes qui les finissent passent en tête.
     </p>

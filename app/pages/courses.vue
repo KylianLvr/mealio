@@ -10,6 +10,7 @@ interface Produit {
 }
 interface Ligne {
   cle: string, rayon: string, quantite: string, produit: Produit, ingredients: string[], cout: number, provisoire: boolean, remplacant: boolean
+  paquets: number | null, depuisStock: number
 }
 interface Vue {
   reglages: { budget: number, magasin: string }
@@ -19,18 +20,47 @@ interface Vue {
   export: string
   possible: { notes: boolean, aside: boolean }
   colruyt: { ecart: number, paniers: number }
+  coursesFaites: string | null
 }
 
 const MAGASINS: Record<string, string> = { colruyt: 'Colruyt', aldi: 'Aldi' }
 const { data: vue, refresh } = await useFetch<Vue>('/api/semaine', { key: 'courses' })
 watch(useState('mealio-version'), () => refresh())
 
+// Ce qui vient entièrement du garde-manger n'est pas à acheter : bloc à part.
+const aAcheter = computed(() => (vue.value?.achats.lignes ?? []).filter((l) => l.cout > 0 || l.paquets !== 0))
+const dejaChezToi = computed(() => (vue.value?.achats.lignes ?? []).filter((l) => !(l.cout > 0 || l.paquets !== 0)))
 const rayons = computed(() => {
   const groupes = new Map<string, Ligne[]>()
-  for (const l of vue.value?.achats.lignes ?? []) groupes.set(l.rayon, [...(groupes.get(l.rayon) ?? []), l])
+  for (const l of aAcheter.value) groupes.set(l.rayon, [...(groupes.get(l.rayon) ?? []), l])
   return [...groupes.entries()].sort(([a], [b]) => a.localeCompare(b))
 })
-const restants = computed(() => (vue.value?.achats.lignes ?? []).filter((l) => !vue.value?.coches.includes(l.cle)).length)
+const restants = computed(() => aAcheter.value.filter((l) => !vue.value?.coches.includes(l.cle)).length)
+
+// Après les courses : les restes qui se gardent vont au garde-manger.
+const finCourses = ref(false)
+async function coursesFaites() {
+  if (!window.confirm('Tu as fait tes courses ? Les restes des produits qui se gardent (sauces, épices, riz, pâtes, conserves…) iront dans ton garde-manger pour les semaines suivantes.')) return
+  finCourses.value = true
+  try {
+    const { gardes } = await $fetch<{ gardes: number }>('/api/semaine/courses-faites', { method: 'POST' })
+    await refresh()
+    afficher(`✓ ${gardes} reste${gardes > 1 ? 's' : ''} rangé${gardes > 1 ? 's' : ''} au garde-manger : Mealio les utilisera d'abord la semaine prochaine.`)
+  } catch (e: any) {
+    afficher(e?.data?.message ?? 'Impossible pour le moment.', true)
+  } finally {
+    finCourses.value = false
+  }
+}
+const version = useState('mealio-version', () => 0)
+async function commencerNouvelleSemaine() {
+  await $fetch('/api/semaine/nouvelle', { method: 'POST' })
+  version.value++
+  await navigateTo('/')
+}
+const dateCourses = computed(() => vue.value?.coursesFaites
+  ? new Date(vue.value.coursesFaites).toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long' })
+  : '')
 const manquants = computed(() => [...new Set((vue.value?.achats.manquants ?? []).map((m) => m.ingredient))])
 const nomMagasin = computed(() => MAGASINS[vue.value?.reglages.magasin ?? ''] ?? '')
 
@@ -215,6 +245,11 @@ async function faireAvecAside() {
     </div>
     <p v-if="message" class="message" :class="{ erreur: message.erreur }">{{ message.texte }}</p>
 
+    <div v-if="vue?.coursesFaites" class="faites verre">
+      <span>✓ Courses faites {{ dateCourses }} : les restes qui se gardent sont au garde-manger.</span>
+      <button class="btn" @click="commencerNouvelleSemaine">Commencer une nouvelle semaine →</button>
+    </div>
+
     <p v-if="!vue?.valide" class="vide">
       Valide d'abord ta sélection de recettes : la liste sera calculée à ce moment-là.
       <NuxtLink to="/selection" class="lien">Ma sélection</NuxtLink>
@@ -266,6 +301,19 @@ async function faireAvecAside() {
         </div>
       </div>
     </section>
+
+    <section v-if="vue?.valide && dejaChezToi.length" class="rayon verre stock">
+      <h2>Déjà chez toi · garde-manger</h2>
+      <div v-for="l in dejaChezToi" :key="l.cle" class="article">
+        <span class="texte"><span class="nom-stock">{{ l.produit.nom }}</span><span class="gris">reste des semaines passées · pour {{ l.ingredients.join(', ') }}</span></span>
+        <span class="gris">0 €</span>
+      </div>
+    </section>
+
+    <div v-if="vue?.valide && aAcheter.length && !vue.coursesFaites" class="fin">
+      <button class="btn" :disabled="finCourses" @click="coursesFaites">✓ J'ai fait mes courses</button>
+      <span class="gris">Les restes de sauces, épices, riz, pâtes, conserves… iront au garde-manger pour la semaine suivante.</span>
+    </div>
 
     <p v-if="vue?.valide && vue?.achats.placard.length" class="note">Déjà au placard : {{ vue.achats.placard.join(', ') }}.</p>
     <p v-if="vue?.valide && vue?.achats.sans.length" class="note">
@@ -329,6 +377,11 @@ async function faireAvecAside() {
 .entete { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
 .entete .sous-titre { margin-bottom: 8px; }
 .total { color: var(--orange); }
+.faites { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 16px; margin-bottom: 14px; font-weight: 600; color: var(--vert-fonce); }
+.stock { opacity: .85; }
+.nom-stock { font-weight: 600; }
+.fin { display: flex; align-items: center; gap: 14px; margin: 18px 0; flex-wrap: wrap; }
+.fin .gris { max-width: 420px; }
 .colruyt { padding: 14px 18px; margin: 14px 0; font-size: 14px; color: var(--texte-doux); }
 .colruyt p { margin: 0 0 10px; }
 .reel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

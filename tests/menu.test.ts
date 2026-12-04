@@ -169,3 +169,31 @@ describe('besoins des recettes dans la liste d\'achats', () => {
     expect(creme.besoins).toEqual([{ ingredient: 'Crème', quantite: 500, unite: 'g' }]) // (100 + 150) × 2
   })
 })
+
+describe('garde-manger dans la liste d\'achats', () => {
+  const stockDe = (nom: string, quantite: number) => new Map([[`aldi|${nom}`, { produit: PRODUITS[nom]!, quantite, unite: 'kg' as const }]])
+
+  test('un reste suffisant : rien à acheter, et ce qui en reste est compté', () => {
+    // pâtes : 100 g de crème ; il reste 200 g au garde-manger.
+    const achats = calculerAchats([patesCreme], 2, choisir, stockDe('Crème', 0.2))
+    const creme = achats.lignes.find((l) => l.produit.nom === 'Crème')!
+    expect(creme).toMatchObject({ paquets: 0, cout: 0, coutUtilise: 0.4 })
+    expect(creme.depuisStock).toBeCloseTo(0.1)
+    expect(creme.resteApres).toBeCloseTo(0.1)
+    expect(creme.valeurReste).toBe(0.4)
+  })
+
+  test('un reste insuffisant : on n\'achète que ce qui manque', () => {
+    // gratin : 150 g de crème, 50 g au garde-manger → il manque 100 g → un pot de 250 g, il en restera 150 g.
+    const achats = calculerAchats([gratin], 2, choisir, stockDe('Crème', 0.05))
+    const creme = achats.lignes.find((l) => l.produit.nom === 'Crème')!
+    expect(creme).toMatchObject({ paquets: 1, cout: 1 })
+    expect(creme.resteApres).toBeCloseTo(0.15)
+  })
+
+  test('un reste que le menu n\'utilise pas reste compté à part', () => {
+    const achats = calculerAchats([saumon], 2, choisir, stockDe('Crème', 0.2))
+    expect(achats.stockNonUtilise.map((e) => [e.produit.nom, e.valeur])).toEqual([['Crème', 0.8]])
+    expect(achats.valeurRestes).toBe(achats.lignes.reduce((s, l) => s + l.valeurReste, 0) + 0.8)
+  })
+})

@@ -5,7 +5,7 @@
 //     ou en créer (elle ouvre de nouveaux paquets qu'elle laissera à moitié pleins).
 // Le classement combine les deux : c'est l'anti-gaspillage. Celles qui dépassent
 // le budget restant sont mises de côté.
-import { calculerAchats, type ListeAchats, type RecetteACuisiner } from './achats'
+import { calculerAchats, type ListeAchats, type RecetteACuisiner, type Stock } from './achats'
 import { auCentime, type Choix } from './cout'
 
 export interface RestesUtilises {
@@ -40,6 +40,8 @@ export interface Classement {
   totalUtilise: number
   /** Ce qui reste dans les paquets entamés, produit par produit, les plus gros d'abord. */
   restes: RestesUtilises[]
+  /** Valeur totale de ces restes (paquets entamés + garde-manger non utilisé). */
+  valeurRestes: number
   /** Budget restant (négatif si dépassé). */
   reste: number
   /** Les recettes restantes : celles qui tiennent dans le budget d'abord, puis la meilleure note. */
@@ -47,11 +49,12 @@ export interface Classement {
 }
 
 const cleProduit = (l: { produit: { magasin: string, id: string } }) => `${l.produit.magasin}|${l.produit.id}`
-const restesTotaux = (achats: ListeAchats) => achats.total - achats.totalUtilise
 
-/** Ce qui reste dans chaque paquet entamé, en euros. */
+/** Ce qui restera de chaque produit après cuisine (paquets entamés et garde-manger), en euros. */
 function restesParProduit(achats: ListeAchats): Map<string, { nom: string, valeur: number }> {
-  return new Map(achats.lignes.map((l) => [cleProduit(l), { nom: l.produit.nom, valeur: Math.max(0, l.cout - l.coutUtilise) }]))
+  const restes = new Map(achats.lignes.map((l) => [cleProduit(l), { nom: l.produit.nom, valeur: l.valeurReste }]))
+  for (const e of achats.stockNonUtilise) restes.set(cleProduit(e), { nom: e.produit.nom, valeur: e.valeur })
+  return restes
 }
 
 /**
@@ -60,32 +63,30 @@ function restesParProduit(achats: ListeAchats): Map<string, { nom: string, valeu
  */
 export function classerCandidats(
   candidats: RecetteACuisiner[], selection: string[], personnes: number, budget: number, choisir: (nom: string) => Choix,
+  stock: Stock = new Map(),
 ): Classement {
   const parId = new Map(candidats.map((c) => [c.id, c]))
   const choisies = selection.map((id) => parId.get(id)).filter((c) => c !== undefined)
-  const actuel = calculerAchats(choisies, personnes, choisir)
+  const actuel = calculerAchats(choisies, personnes, choisir, stock)
   const restesAvant = restesParProduit(actuel)
-  const utiliseAvant = new Map(actuel.lignes.map((l) => [cleProduit(l), l.coutUtilise]))
   const reste = auCentime(budget - actuel.total)
 
   const propositions = candidats
     .filter((c) => !selection.includes(c.id))
     .map((c): PropositionChoix => {
-      const avec = calculerAchats([...choisies, c], personnes, choisir)
-      const seule = choisies.length ? calculerAchats([c], personnes, choisir) : avec
-      // Les restes qu'elle utilise : pour chaque paquet déjà entamé, la part supplémentaire
-      // qu'elle consomme, dans la limite de ce qui restait.
+      const avec = calculerAchats([...choisies, c], personnes, choisir, stock)
+      const seule = calculerAchats([c], personnes, choisir)
+      // Les restes qu'elle utilise : pour chaque produit entamé (sélection ou garde-manger),
+      // de combien ses restes diminuent si on l'ajoute.
+      const restesApres = restesParProduit(avec)
       const restesUtilises: RestesUtilises[] = []
-      for (const ligne of avec.lignes) {
-        const avant = restesAvant.get(cleProduit(ligne))
-        if (!avant || avant.valeur < 0.01) continue
-        const enPlus = ligne.coutUtilise - (utiliseAvant.get(cleProduit(ligne)) ?? 0)
-        const valeur = auCentime(Math.min(avant.valeur, Math.max(0, enPlus)))
+      for (const [cle, avant] of restesAvant) {
+        const valeur = auCentime(avant.valeur - (restesApres.get(cle)?.valeur ?? 0))
         if (valeur >= 0.05) restesUtilises.push({ produit: avant.nom, valeur })
       }
       restesUtilises.sort((a, b) => b.valeur - a.valeur)
       const coutAjout = auCentime(avec.total - actuel.total)
-      const variationRestes = auCentime(restesTotaux(avec) - restesTotaux(actuel))
+      const variationRestes = auCentime(avec.valeurRestes - actuel.valeurRestes)
       return {
         id: c.id,
         coutAjout,
@@ -104,5 +105,5 @@ export function classerCandidats(
     .map((r) => ({ produit: r.nom, valeur: auCentime(r.valeur) }))
     .sort((a, b) => b.valeur - a.valeur)
 
-  return { total: actuel.total, totalUtilise: actuel.totalUtilise, restes, reste, propositions }
+  return { total: actuel.total, totalUtilise: actuel.totalUtilise, restes, valeurRestes: actuel.valeurRestes, reste, propositions }
 }

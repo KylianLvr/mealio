@@ -36,7 +36,23 @@ export interface LigneAchat {
   provisoire: boolean
   /** Vrai si c'est un remplaçant : aucun produit au nom proche n'existait. */
   remplacant: boolean
+  /** Quantité prise dans ton garde-manger (restes des semaines passées), dans l'unité du besoin. */
+  depuisStock: number
+  /** Quantité qui restera après cuisine (garde-manger non utilisé + paquets entamés), dans l'unité du besoin. */
+  resteApres: number
+  /** Valeur de ce qui restera, en euros. */
+  valeurReste: number
 }
+
+/** Un reste au garde-manger : produit, quantité et unité (celle du besoin : kg, l, pièce ou paquet). */
+export interface EntreeStock {
+  produit: Produit
+  quantite: number
+  unite: UniteBesoin
+}
+
+/** Le garde-manger, rangé par produit (« magasin|id »). */
+export type Stock = Map<string, EntreeStock>
 
 export interface IngredientManquant {
   recette: string
@@ -55,11 +71,15 @@ export interface ListeAchats {
   placard: string[]
   /** Ingrédients dont tu as choisi de te passer. */
   sans: string[]
+  /** Valeur totale des restes après cuisine : paquets entamés + garde-manger non utilisé. */
+  valeurRestes: number
+  /** Les restes du garde-manger que ce menu n'utilise pas. */
+  stockNonUtilise: (EntreeStock & { valeur: number })[]
 }
 
 /** Calcule la liste d'achats d'un menu pour un nombre de personnes. */
 export function calculerAchats(
-  recettes: RecetteACuisiner[], personnes: number, choisir: (nom: string) => Choix,
+  recettes: RecetteACuisiner[], personnes: number, choisir: (nom: string) => Choix, stock: Stock = new Map(),
 ): ListeAchats {
   const parProduit = new Map<string, LigneAchat>()
   const manquants: IngredientManquant[] = []
@@ -92,6 +112,7 @@ export function calculerAchats(
       const achat = parProduit.get(cle) ?? {
         produit, ingredients: [], besoins: [], recettes: [], besoin: 0, unite: besoin.unite, paquets: null,
         cout: 0, coutUtilise: 0, fiabilite: 'ok' as Fiabilite, provisoire: false, remplacant: false,
+        depuisStock: 0, resteApres: 0, valeurReste: 0,
       }
       achat.besoin += besoin.quantite
       if (!achat.ingredients.includes(ligne.nom)) achat.ingredients.push(ligne.nom)
@@ -111,24 +132,43 @@ export function calculerAchats(
     const { produit } = achat
     const prix = prixUnitaire(achat.unite, produit)
     achat.coutUtilise = auCentime(achat.besoin * prix)
-    if (achat.unite === 'paquet') {
-      achat.paquets = Math.ceil(achat.besoin - 1e-9)
+    // D'abord le garde-manger : on n'achète que ce qui manque.
+    const enStock = stock.get(`${produit.magasin}|${produit.id}`)
+    const disponible = enStock && enStock.unite === achat.unite ? enStock.quantite : 0
+    achat.depuisStock = Math.min(disponible, achat.besoin)
+    const aAcheter = Math.max(0, achat.besoin - achat.depuisStock)
+    let achete = aAcheter
+    if (aAcheter < 1e-9) {
+      achat.paquets = 0
+      achat.cout = 0
+    } else if (achat.unite === 'paquet') {
+      achat.paquets = Math.ceil(aAcheter - 1e-9)
+      achete = achat.paquets
       achat.cout = auCentime(achat.paquets * (produit.prix ?? 0))
     } else {
       const taille = taillePaquet(produit)
       if (produit.prix !== null && taille && taille.unite === achat.unite && taille.valeur > 0) {
-        achat.paquets = Math.ceil(achat.besoin / taille.valeur - 1e-9)
+        achat.paquets = Math.ceil(aAcheter / taille.valeur - 1e-9)
+        achete = achat.paquets * taille.valeur
         achat.cout = auCentime(achat.paquets * produit.prix)
       } else {
         // Vendu au poids (fruits et légumes) : on paie ce qu'on prend.
-        achat.cout = achat.coutUtilise
+        achat.cout = auCentime(aAcheter * prix)
       }
     }
+    achat.resteApres = Math.max(0, disponible - achat.depuisStock) + Math.max(0, achete - aAcheter)
+    achat.valeurReste = auCentime(achat.resteApres * prix)
     return achat
   }).sort((a, b) => (a.produit.rayon ?? '').localeCompare(b.produit.rayon ?? '') || a.produit.nom.localeCompare(b.produit.nom))
 
+  const utilises = new Set(lignes.map((l) => `${l.produit.magasin}|${l.produit.id}`))
+  const stockNonUtilise = [...stock.entries()]
+    .filter(([cle, entree]) => !utilises.has(cle) && entree.quantite > 1e-9)
+    .map(([, entree]) => ({ ...entree, valeur: auCentime(entree.quantite * prixUnitaire(entree.unite, entree.produit)) }))
   return {
     lignes,
+    valeurRestes: auCentime(lignes.reduce((s, l) => s + l.valeurReste, 0) + stockNonUtilise.reduce((s, e) => s + e.valeur, 0)),
+    stockNonUtilise,
     total: auCentime(lignes.reduce((somme, l) => somme + l.cout, 0)),
     totalUtilise: auCentime(lignes.reduce((somme, l) => somme + l.coutUtilise, 0)),
     manquants,

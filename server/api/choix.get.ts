@@ -4,7 +4,7 @@
 import { listerSemaines, recettesDeLaSemaine } from '../utils/base'
 import { listerRecettesChiffrees, preparerChoix } from '../utils/chiffrage'
 import { classerCandidats } from '../utils/choix'
-import { lireCandidats, lireSemaine } from '../utils/semaine'
+import { lireCandidats, lireSemaine, stockDeLaSemaine } from '../utils/semaine'
 import { lireDerniereActualisation } from '../utils/reserve'
 import { laBase } from '../utils/service'
 
@@ -19,7 +19,7 @@ export default defineEventHandler((event) => {
   const { personnes, budget } = etat.reglages
   const choisir = preparerChoix(base)
   const candidats = lireCandidats(base, choisir)
-  const classement = classerCandidats(candidats, etat.menu, personnes, budget, choisir)
+  const classement = classerCandidats(candidats, etat.menu, personnes, budget, choisir, stockDeLaSemaine(base, etat, new Date()))
 
   const recettes = new Map(listerRecettesChiffrees(base, personnes).map((r) => [r.id, r]))
   const carte = (id: string) => {
@@ -35,6 +35,7 @@ export default defineEventHandler((event) => {
     total: classement.total,
     totalUtilise: classement.totalUtilise,
     restes: classement.restes,
+    valeurRestes: classement.valeurRestes,
     reste: classement.reste,
     selection: etat.menu.map(carte).filter(Boolean),
     semaines,
