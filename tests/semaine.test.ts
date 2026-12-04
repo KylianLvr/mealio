@@ -163,3 +163,17 @@ describe('la semaine dans la base', () => {
     expect(vue.export).toContain('Recette a ; Recette b')
   })
 })
+
+describe('htmlNotes', () => {
+  test('un titre, un intertitre par rayon, une puce par produit, texte échappé', async () => {
+    const { htmlNotes } = await import('../server/utils/semaine')
+    const html = htmlNotes([
+      { ...achat({}), rayon: 'Laitiers' },
+      { ...achat({ produit: { ...achat({}).produit, nom: 'Sel & poivre <fin>' }, paquets: 2 }), rayon: 'Épicerie' },
+    ], 'Colruyt', new Date('2026-12-06T10:00:00'))
+    // Rayons dans l'ordre alphabétique français : « Épicerie » avant « Laitiers ».
+    expect(html).toBe('<h1>Courses Colruyt du 6 décembre</h1>'
+      + '<h3>Épicerie</h3><ul><li>Sel &amp; poivre &lt;fin&gt; — 2 paquets de 250 g</li></ul>'
+      + '<h3>Laitiers</h3><ul><li>Crème — 1 paquet de 250 g</li></ul>')
+  })
+})

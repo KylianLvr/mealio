@@ -6,6 +6,7 @@ import { calculerAchats } from './achats'
 import { type Base, type Magasin, MAGASINS, ecrireMagasinChoisi, ecrireReglage, lireMagasinChoisi, lireReglage } from './base'
 import { preparerChoix, lireLignesParRecette, listerRecettesChiffrees } from './chiffrage'
 import type { TypeRecette } from './hellofresh'
+import { surMac, trouverAside } from './mac'
 import { type Candidat, composerMenu } from './menu'
 
 export const TYPES: TypeRecette[] = ['rapide', 'classique', 'longue']
@@ -247,6 +248,20 @@ export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: s
   ].join('\n')
 }
 
+/**
+ * La liste de courses pour l'app Notes, en HTML simple : un titre, un intertitre
+ * par rayon, une puce par produit avec sa quantité.
+ */
+export function htmlNotes(lignes: (LigneAchat & { rayon: string })[], magasin: string, aujourdHui: Date): string {
+  const echapper = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const date = aujourdHui.toLocaleDateString('fr-BE', { day: 'numeric', month: 'long' })
+  const rayons = new Map<string, LigneAchat[]>()
+  for (const l of lignes) rayons.set(l.rayon, [...(rayons.get(l.rayon) ?? []), l])
+  const blocs = [...rayons.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([rayon, articles]) =>
+    `<h3>${echapper(rayon)}</h3><ul>${articles.map((l) => `<li>${echapper(l.produit.nom)} — ${echapper(quantiteLisible(l))}</li>`).join('')}</ul>`)
+  return `<h1>Courses ${echapper(magasin)} du ${echapper(date)}</h1>${blocs.join('')}`
+}
+
 /** Tout ce que l'écran de la semaine affiche. */
 export function vueSemaine(base: Base) {
   const etat = lireSemaine(base)
@@ -285,5 +300,7 @@ export function vueSemaine(base: Base) {
     },
     partages,
     export: texteExport(achats, etat.reglages, menu.map((r) => r.nom)),
+    // Ce que ce Mac sait faire : envoyer dans Notes, confier les courses à Aside.
+    possible: { notes: surMac, aside: trouverAside() !== null },
   }
 }

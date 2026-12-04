@@ -17,6 +17,7 @@ interface Vue {
   coches: string[]
   achats: { lignes: Ligne[], total: number, manquants: { ingredient: string }[], placard: string[], sans: string[] }
   export: string
+  possible: { notes: boolean, aside: boolean }
 }
 
 const MAGASINS: Record<string, string> = { colruyt: 'Colruyt', aldi: 'Aldi' }
@@ -141,6 +142,35 @@ async function copier() {
   setTimeout(() => (copie.value = false), 2500)
 }
 const texteVisible = ref(false)
+
+// Envoyer dans Notes, ou confier les courses à l'agent Aside.
+const message = ref<{ texte: string, erreur: boolean } | null>(null)
+function afficher(texte: string, erreur = false) {
+  message.value = { texte, erreur }
+  setTimeout(() => { if (message.value?.texte === texte) message.value = null }, 6000)
+}
+const envoiNotes = ref(false)
+async function envoyerDansNotes() {
+  envoiNotes.value = true
+  try {
+    await $fetch('/api/notes', { method: 'POST' })
+    afficher('✓ Liste ajoutée dans Notes (et sur ton téléphone si Notes est synchronisé avec iCloud).')
+  } catch (e: any) {
+    afficher(e?.data?.message ?? 'Impossible d\'envoyer la liste dans Notes.', true)
+  } finally {
+    envoiNotes.value = false
+  }
+}
+async function faireAvecAside() {
+  const ok = window.confirm(`Aside va ouvrir ${nomMagasin.value} dans son navigateur et remplir ton panier avec cette liste.\n\nIl ne validera pas la commande et ne paiera pas : tu vérifies et tu paies toi-même.\n\nLancer Aside ?`)
+  if (!ok) return
+  try {
+    await $fetch('/api/aside', { method: 'POST' })
+    afficher('✓ Aside est lancé : suis ses progrès dans son navigateur.')
+  } catch (e: any) {
+    afficher(e?.data?.message ?? 'Impossible de lancer Aside.', true)
+  }
+}
 </script>
 
 <template>
@@ -153,10 +183,19 @@ const texteVisible = ref(false)
           <b class="total">{{ euros(vue?.achats.total ?? 0) }}</b>
         </p>
       </div>
-      <button v-if="vue?.valide && vue?.achats.lignes.length" class="btn" @click="copier">
-        {{ copie ? 'Copié ✓' : vue?.reglages.magasin === 'aldi' ? 'Copier la liste' : 'Copier pour l\'IA' }}
-      </button>
+      <div v-if="vue?.valide && vue?.achats.lignes.length" class="envois">
+        <button v-if="vue.possible.aside && vue.reglages.magasin !== 'aldi'" class="btn" @click="faireAvecAside">
+          🛒 Faire mes courses avec Aside
+        </button>
+        <button v-if="vue.possible.notes" class="btn clair" :disabled="envoiNotes" @click="envoyerDansNotes">
+          {{ envoiNotes ? 'Envoi…' : '📝 Envoyer dans Notes' }}
+        </button>
+        <button class="btn clair" @click="copier">
+          {{ copie ? 'Copié ✓' : vue.reglages.magasin === 'aldi' ? 'Copier la liste' : 'Copier pour l\'IA' }}
+        </button>
+      </div>
     </div>
+    <p v-if="message" class="message" :class="{ erreur: message.erreur }">{{ message.texte }}</p>
 
     <p v-if="!vue?.valide" class="vide">
       Valide d'abord ta sélection de recettes : la liste sera calculée à ce moment-là.
@@ -255,9 +294,13 @@ const texteVisible = ref(false)
 </template>
 
 <style scoped>
-.etroit { max-width: 760px; }
-.entete { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 10px; }
+.etroit { max-width: 820px; }
+.entete { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
+.entete .sous-titre { margin-bottom: 8px; }
 .total { color: var(--orange); }
+.envois { display: flex; flex-wrap: wrap; gap: 8px; }
+.message { background: var(--vert-clair); color: var(--vert-fonce); border-radius: 12px; padding: 10px 14px; font-weight: 600; margin: 0 0 12px; }
+.message.erreur { background: #fde8e3; color: #b03a24; }
 .rayon { padding: 14px 20px; margin-bottom: 14px; }
 h2 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--texte-pale); }
 .article { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; padding: 7px 0; border-bottom: 1px solid var(--bord); }
