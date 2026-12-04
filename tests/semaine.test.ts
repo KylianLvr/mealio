@@ -38,7 +38,7 @@ function achat(champs: Partial<LigneAchat>): LigneAchat {
       magasin: 'aldi', id: '1', nom: 'Crème', marque: 'MILSANI', conditionnement: '250 g', prix: 1, prixDeBase: 4,
       uniteDeBase: 'kg', poidsPieceG: null, rayon: null, prixCorrige: false,
     },
-    ingredients: ['Crème épaisse'], recettes: ['A'], besoin: 0.1, unite: 'kg', paquets: 1, cout: 1, coutUtilise: 0.4,
+    ingredients: ['Crème épaisse'], besoins: [{ ingredient: 'Crème épaisse', quantite: 100, unite: 'g' }], recettes: ['A'], besoin: 0.1, unite: 'kg', paquets: 1, cout: 1, coutUtilise: 0.4,
     fiabilite: 'ok', provisoire: false, ...champs,
   }
 }
@@ -60,9 +60,10 @@ describe('texteExport', () => {
     const texte = texteExport(achats, { ...REGLAGES_PAR_DEFAUT, budget: 50 }, ['Pâtes'])
     expect(texte).toContain('https://www.collectandgo.be')
     expect(texte).toContain('livraison à domicile')
-    expect(texte).toContain('équivalent le moins cher')
+    expect(texte).toContain('le moins cher (Boni ou Everyday de préférence)')
     expect(texte).toContain('Ne valide PAS la commande et ne paie PAS')
-    expect(texte).toContain('- Crème (MILSANI) : 1 paquet de 250 g — pour Crème épaisse')
+    expect(texte).toContain('- 100 g Crème épaisse (pour : A) — repère Aldi : Crème, 1 paquet de 250 g')
+    expect(texte).toContain('cru s\'il est cuisiné')
     expect(texte).toContain('Budget visé : 50,00 € (mon estimation : 1,00 €)')
     expect(texte).toContain('ne pas acheter : Sel.')
     expect(texte).toContain('je n\'ai pas de prix) : Sumac.')
@@ -71,6 +72,7 @@ describe('texteExport', () => {
     const aldi = texteExport(achats, { ...REGLAGES_PAR_DEFAUT, magasin: 'aldi' }, ['Pâtes'])
     expect(aldi).toContain('☐ Crème : 1 paquet de 250 g') // Aldi ne vend pas l'alimentaire en ligne : une liste, pas un panier
     expect(aldi).not.toContain('panier')
+    expect(aldi).not.toContain('repère Aldi')
     const delhaize = texteExport(achats, { ...REGLAGES_PAR_DEFAUT, magasin: 'delhaize' }, ['Pâtes'])
     expect(delhaize).toContain('delhaize.be')
     expect(delhaize).toContain('Prends exactement ces produits')

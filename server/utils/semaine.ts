@@ -3,7 +3,9 @@
 // table « reglages », sous une seule clé.
 import type { LigneAchat, ListeAchats } from './achats'
 import { calculerAchats } from './achats'
-import { type Base, type Magasin, MAGASINS, ecrireMagasinChoisi, ecrireReglage, lireMagasinChoisi, lireReglage } from './base'
+import {
+  type Base, type Magasin, MAGASINS, ecartColruyt, ecrireMagasinChoisi, ecrireReglage, lireMagasinChoisi, lirePaniersReels, lireReglage,
+} from './base'
 import { preparerChoix, lireLignesParRecette, listerRecettesChiffrees } from './chiffrage'
 import type { TypeRecette } from './hellofresh'
 import { surMac, trouverAside } from './mac'
@@ -190,6 +192,25 @@ export function quantiteLisible(ligne: LigneAchat): string {
   return `${pieces} pièce${pieces > 1 ? 's' : ''}`
 }
 
+const UNITES_RECETTE: Record<string, string> = { cs: 'c. à soupe', cc: 'c. à café' }
+const FRACTIONS: [number, string][] = [[0.25, '¼'], [1 / 3, '⅓'], [0.5, '½'], [2 / 3, '⅔'], [0.75, '¾']]
+
+/** « 266,67 g » → « 265 g », « 1,5 pièce » → « 1 ½ pièce », sans quantité → « un peu de ». */
+export function quantiteRecette(quantite: number | null, unite: string | null): string {
+  if (quantite === null) return 'un peu de'
+  const nomUnite = unite ? ` ${UNITES_RECETTE[unite] ?? unite}` : ''
+  if (unite === 'g' || unite === 'ml') {
+    const arrondi = quantite >= 20 ? Math.round(quantite / 5) * 5 : Math.round(quantite)
+    return `${Math.max(1, arrondi)}${nomUnite}`
+  }
+  const entier = Math.floor(quantite + 1e-9)
+  const reste = quantite - entier
+  if (reste < 0.05) return `${entier}${nomUnite}`
+  if (reste > 0.95) return `${entier + 1}${nomUnite}`
+  const fraction = FRACTIONS.reduce((m, f) => (Math.abs(f[0] - reste) < Math.abs(m[0] - reste) ? f : m))
+  return `${entier ? `${entier} ` : ''}${fraction[1]}${nomUnite}`
+}
+
 const NOMS_MAGASINS: Record<Magasin, { nom: string, site: string }> = {
   // Les courses en ligne Colruyt se font sur Collect&Go (retrait ou livraison), pas sur colruyt.be.
   colruyt: { nom: 'Colruyt', site: 'Collect&Go (https://www.collectandgo.be), le service de courses en ligne de Colruyt,' },
@@ -204,6 +225,11 @@ const NOMS_MAGASINS: Record<Magasin, { nom: string, site: string }> = {
 export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: string[]): string {
   const magasin = NOMS_MAGASINS[reglages.magasin]
   const lignes = achats.lignes.map((l) => {
+    if (reglages.magasin === 'colruyt') {
+      // Pour Colruyt, on décrit le besoin des recettes : les noms de produits Aldi égarent l'agent.
+      const besoins = l.besoins.map((b) => `${quantiteRecette(b.quantite, b.unite)} ${b.ingredient}`).join(' + ')
+      return `- ${besoins} (pour : ${l.recettes.join(', ')}) — repère Aldi : ${l.produit.nom}, ${quantiteLisible(l)}`
+    }
     const marque = l.produit.marque ? ` (${l.produit.marque})` : ''
     return `- ${l.produit.nom}${marque} : ${quantiteLisible(l)} — pour ${l.ingredients.join(', ')}`
   })
@@ -225,7 +251,8 @@ export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: s
     ? [
         'Va sur https://www.collectandgo.be (et non sur colruyt.be, où l\'on ne peut pas commander) et connecte-toi à mon compte.',
         'Je veux être livré à domicile : si le site demande un mode de retrait, choisis la livraison à domicile, mais ne réserve aucun créneau.',
-        'Les noms viennent d\'Aldi : choisis chez Colruyt le produit équivalent le moins cher (marque Boni de préférence), dans un format proche.',
+        'Chaque ligne décrit ce dont mes recettes ont besoin (quantité totale et nom de l\'ingrédient). Choisis chez Colruyt le produit qui correspond vraiment à cet ingrédient : cru s\'il est cuisiné (pas de viande déjà cuite ou en tranches), nature s\'il n\'est pas précisé (pas fumé, pas aromatisé), le moins cher (Boni ou Everyday de préférence), dans le plus petit format qui couvre la quantité.',
+        'Le « repère Aldi » n\'est qu\'une indication de prix et de format, pas le produit à chercher.',
         'Pour les fruits et légumes, prends la quantité indiquée ou le plus petit conditionnement qui la couvre.',
       ]
     : ['Prends exactement ces produits, ou le plus proche s\'il n\'est plus disponible.'] // Delhaize
@@ -305,5 +332,7 @@ export function vueSemaine(base: Base) {
     export: texteExport(achats, etat.reglages, menu.map((r) => r.nom)),
     // Ce que ce Mac sait faire : envoyer dans Notes, confier les courses à Aside.
     possible: { notes: surMac, aside: trouverAside() !== null },
+    // Ce que Mealio a appris de tes vrais paniers Colruyt.
+    colruyt: { ecart: ecartColruyt(base), paniers: lirePaniersReels(base).length },
   }
 }

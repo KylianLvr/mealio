@@ -18,6 +18,7 @@ interface Vue {
   achats: { lignes: Ligne[], total: number, manquants: { ingredient: string }[], placard: string[], sans: string[] }
   export: string
   possible: { notes: boolean, aside: boolean }
+  colruyt: { ecart: number, paniers: number }
 }
 
 const MAGASINS: Record<string, string> = { colruyt: 'Colruyt', aldi: 'Aldi' }
@@ -142,6 +143,23 @@ async function copier() {
   setTimeout(() => (copie.value = false), 2500)
 }
 const texteVisible = ref(false)
+
+// Après une commande Colruyt : le total réel des produits fait apprendre l'écart de prix.
+const totalReel = ref('')
+const ecartTexte = computed(() => {
+  const e = vue.value?.colruyt.ecart ?? 1
+  return `${e >= 1 ? '+' : ''}${Math.round((e - 1) * 100)} %`
+})
+async function enregistrerTotalReel() {
+  try {
+    await $fetch('/api/colruyt/panier', { method: 'POST', body: { reel: totalReel.value } })
+    totalReel.value = ''
+    await refresh()
+    afficher(`✓ Merci : les prochaines estimations Colruyt tiennent compte de ce panier (écart ${ecartTexte.value}).`)
+  } catch (e: any) {
+    afficher(e?.data?.message ?? 'Total invalide.', true)
+  }
+}
 
 // Envoyer dans Notes, ou confier les courses à l'agent Aside.
 const message = ref<{ texte: string, erreur: boolean } | null>(null)
@@ -286,6 +304,19 @@ async function faireAvecAside() {
       </div>
     </section>
 
+    <section v-if="vue?.valide && vue.reglages.magasin === 'colruyt'" class="colruyt verre">
+      <p>
+        <b>Prix Colruyt</b> estimés d'après Aldi<template v-if="vue.colruyt.paniers">, corrigés de {{ ecartTexte }} d'après
+          {{ vue.colruyt.paniers }} vrai{{ vue.colruyt.paniers > 1 ? 's' : '' }} panier{{ vue.colruyt.paniers > 1 ? 's' : '' }}</template>.
+        Commande en ligne : frais Collect&amp;Go en plus (environ 12,95 € : 5,95 € de service et 7,00 € de livraison), hors budget.
+      </p>
+      <form class="reel" @submit.prevent="enregistrerTotalReel">
+        <span>Après ta commande, total réel des produits (hors frais) :</span>
+        <input v-model="totalReel" inputmode="decimal" placeholder="73,44"> €
+        <button class="btn petit" type="submit" :disabled="!totalReel">Enregistrer</button>
+      </form>
+    </section>
+
     <template v-if="vue?.valide && vue?.achats.lignes.length">
       <button class="lien" @click="texteVisible = !texteVisible">{{ texteVisible ? 'Masquer le texte copié' : 'Voir le texte copié' }}</button>
       <textarea v-if="texteVisible" readonly :value="vue.export" />
@@ -298,6 +329,10 @@ async function faireAvecAside() {
 .entete { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
 .entete .sous-titre { margin-bottom: 8px; }
 .total { color: var(--orange); }
+.colruyt { padding: 14px 18px; margin: 14px 0; font-size: 14px; color: var(--texte-doux); }
+.colruyt p { margin: 0 0 10px; }
+.reel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.reel input { width: 80px; padding: 6px 10px; border-radius: 8px; border: 1.5px solid var(--bord); font: inherit; }
 .envois { display: flex; flex-wrap: wrap; gap: 8px; }
 .message { background: var(--vert-clair); color: var(--vert-fonce); border-radius: 12px; padding: 10px 14px; font-weight: 600; margin: 0 0 12px; }
 .message.erreur { background: #fde8e3; color: #b03a24; }

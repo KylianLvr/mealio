@@ -391,10 +391,16 @@ const JOINTURE_CORRECTIONS = 'left join corrections c on c.magasin = p.magasin a
  * Un prix corrigé ne s'applique pas aux produits du magasin choisi lui-même :
  * si tu fais tes courses chez Aldi, ses prix lus sont les vrais.
  */
-function versProduit(l: any, magasinChoisi: string): Produit {
+function versProduit(l: any, magasinChoisi: string, ecart = 1): Produit {
   let prix: number | null = l.prix
   let prixDeBase: number | null = l.prix_base
   const corriger = l.prix_corrige != null && l.magasin !== magasinChoisi
+  // Colruyt est estimé d'après Aldi : on applique l'écart appris de tes vrais paniers,
+  // sauf aux prix que tu as tapés toi-même (corrections, produits « perso »).
+  if (!corriger && ecart !== 1 && (l.magasin === 'aldi' || l.magasin === 'estimation')) {
+    prix = prix === null ? null : Math.round(prix * ecart * 100) / 100
+    prixDeBase = prixDeBase === null ? null : Math.round(prixDeBase * ecart * 100) / 100
+  }
   if (corriger) {
     if (l.prix_base != null && l.unite_base) {
       // Le paquet suit la même proportion que le prix au kilo, au litre ou à la pièce.
@@ -411,6 +417,41 @@ function versProduit(l: any, magasinChoisi: string): Produit {
   }
 }
 
+/**
+ * Tes vrais paniers Colruyt : total estimé « base Aldi » (sans écart) et total
+ * réellement payé pour les produits. L'écart appris est leur rapport, sur les
+ * 6 derniers paniers.
+ */
+export interface PanierReel { date: string, estimeAldi: number, reel: number }
+const CLE_PANIERS = 'colruyt.paniers'
+
+export function lirePaniersReels(base: Base): PanierReel[] {
+  try {
+    const liste = JSON.parse(lireReglage(base, CLE_PANIERS) ?? '[]')
+    return Array.isArray(liste) ? liste.filter((p) => p?.estimeAldi > 0 && p?.reel > 0) : []
+  } catch {
+    return []
+  }
+}
+
+/** L'écart Colruyt/Aldi appris (1 = aucun écart connu). */
+export function ecartColruyt(base: Base): number {
+  const recents = lirePaniersReels(base).slice(-6)
+  const estime = recents.reduce((s, p) => s + p.estimeAldi, 0)
+  const reel = recents.reduce((s, p) => s + p.reel, 0)
+  return estime > 0 ? Math.round((reel / estime) * 1000) / 1000 : 1
+}
+
+const ecartDuMagasin = (base: Base, magasin: string) => (magasin === 'colruyt' ? ecartColruyt(base) : 1)
+
+/** Enregistre un vrai panier. `estimeAldi` est l'estimation sans écart. */
+export function enregistrerPanierReel(base: Base, estimeAldi: number, reel: number, maintenant: Date): number {
+  if (!(estimeAldi > 0) || !(reel > 0)) return ecartColruyt(base)
+  const paniers = [...lirePaniersReels(base), { date: maintenant.toISOString(), estimeAldi, reel }].slice(-20)
+  ecrireReglage(base, CLE_PANIERS, JSON.stringify(paniers))
+  return ecartColruyt(base)
+}
+
 /** Les produits utilisables pour estimer un coût : ceux qui ont un prix. */
 export function listerProduitsAvecPrix(base: Base): Produit[] {
   const magasin = lireMagasinChoisi(base)
@@ -419,7 +460,7 @@ export function listerProduitsAvecPrix(base: Base): Produit[] {
     select ${COLONNES_PRODUIT} from produits p ${JOINTURE_CORRECTIONS}
     where p.magasin in (?, ?, ?) and (p.prix is not null or p.prix_base is not null or c.prix_corrige is not null)
     order by p.magasin, p.nom
-  `).all(premiere!, seconde!, troisieme!) as any[]).map((l) => versProduit(l, magasin))
+  `).all(premiere!, seconde!, troisieme!) as any[]).map((l) => versProduit(l, magasin, ecartDuMagasin(base, magasin)))
 }
 
 /**
@@ -497,6 +538,7 @@ export interface IngredientDistinct {
 /** Chaque ingrédient différent des recettes, avec son nombre d'utilisations, son produit s'il est relié, et s'il est au placard. */
 export function listerIngredientsDistincts(base: Base): IngredientDistinct[] {
   const magasin = lireMagasinChoisi(base)
+  const ecart = ecartDuMagasin(base, magasin)
   const lignes = base.prepare(`
     select i.nom as ingredient, count(*) as utilisations, pl.ingredient is not null as au_placard,
       sl.ingredient is not null as sans_lui, ${COLONNES_PRODUIT}
@@ -514,7 +556,7 @@ export function listerIngredientsDistincts(base: Base): IngredientDistinct[] {
     utilisations: l.utilisations,
     auPlacard: Boolean(l.au_placard),
     sansLui: Boolean(l.sans_lui),
-    lien: l.id ? versProduit(l, magasin) : null,
+    lien: l.id ? versProduit(l, magasin, ecart) : null,
   }))
 }
 

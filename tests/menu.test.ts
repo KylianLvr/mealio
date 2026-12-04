@@ -161,3 +161,11 @@ describe('composerMenu', () => {
     expect(composerMenu(candidats, { ...demande, repas: 9 }, choisir).recettes).toHaveLength(4)
   })
 })
+
+describe('besoins des recettes dans la liste d\'achats', () => {
+  test('quantités par ingrédient, additionnées entre recettes', () => {
+    const achats = calculerAchats([patesCreme, gratin], 4, choisir)
+    const creme = achats.lignes.find((l) => l.produit.nom === 'Crème')!
+    expect(creme.besoins).toEqual([{ ingredient: 'Crème', quantite: 500, unite: 'g' }]) // (100 + 150) × 2
+  })
+})

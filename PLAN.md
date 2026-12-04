@@ -23,7 +23,8 @@ Plan validé le 4 décembre 2026. Toutes les étapes sont faites. Delhaize a ét
 | Filtre | Une recette dont un ingrédient n'a aucun prix n'est proposée que s'il n'y a pas assez d'autres recettes |
 | Ingrédient introuvable | Le site propose un produit remplaçant proche, validé une fois, plutôt que d'écarter la recette |
 | Magasins | Colruyt (magasin principal, par défaut) et Aldi. Delhaize abandonné le 4 décembre 2026 |
-| Prix Colruyt | Estimés à partir des prix Aldi (Colruyt bloque la lecture), corrigés à la main ; le vrai total se lit dans le panier Colruyt |
+| Prix Colruyt | Estimés à partir des prix Aldi (Colruyt bloque la lecture), multipliés par l'écart appris de tes vrais paniers : après une commande, tu tapes le total réel des produits sur l'écran Courses (6 derniers paniers). Premier panier : 73,44 € réels pour 57,83 € estimés, soit +27 %. Frais Collect&Go (≈ 12,95 €) affichés à part, hors budget |
+| Liste pour l'agent (Colruyt) | Décrit le besoin des recettes (quantité totale + ingrédient + recettes) avec des règles (cru s'il est cuisiné, nature, moins cher) ; le produit Aldi n'est qu'un repère de prix |
 | Prix Aldi | Lus chaque semaine dans les rayons aldi.be |
 | Prix Delhaize | Abandonné : Delhaize refuse les requêtes du serveur de Mealio (filtre volontaire, non contourné). Le code serveur reste, il n'est plus proposé à l'écran |
 | Fruits et légumes frais | Aldi ne publie pas leur prix : table de départ au kilo, marquée « estimation », corrigée à la main. |

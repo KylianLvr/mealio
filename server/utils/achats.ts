@@ -18,6 +18,8 @@ export interface LigneAchat {
   produit: Produit
   /** Les ingrédients de recette que ce produit couvre. */
   ingredients: string[]
+  /** Ce dont les recettes ont besoin, ingrédient par ingrédient (quantités additionnées si même unité). */
+  besoins: { ingredient: string, quantite: number | null, unite: string | null }[]
   /** Les recettes du menu qui l'utilisent. */
   recettes: string[]
   /** Quantité totale nécessaire, dans l'unité où le produit est vendu. */
@@ -88,11 +90,15 @@ export function calculerAchats(
 
       const cle = `${produit.magasin}|${produit.id}`
       const achat = parProduit.get(cle) ?? {
-        produit, ingredients: [], recettes: [], besoin: 0, unite: besoin.unite, paquets: null,
+        produit, ingredients: [], besoins: [], recettes: [], besoin: 0, unite: besoin.unite, paquets: null,
         cout: 0, coutUtilise: 0, fiabilite: 'ok' as Fiabilite, provisoire: false, remplacant: false,
       }
       achat.besoin += besoin.quantite
       if (!achat.ingredients.includes(ligne.nom)) achat.ingredients.push(ligne.nom)
+      const quantite = ligne.quantite === null ? null : ligne.quantite * facteur
+      const deja = achat.besoins.find((b) => b.ingredient === ligne.nom && b.unite === ligne.unite)
+      if (deja && deja.quantite !== null && quantite !== null) deja.quantite += quantite
+      else if (!deja) achat.besoins.push({ ingredient: ligne.nom, quantite, unite: ligne.unite })
       if (!achat.recettes.includes(recette.nom)) achat.recettes.push(recette.nom)
       if (besoin.fiabilite === 'approximatif') achat.fiabilite = 'approximatif'
       if (statut === 'provisoire') achat.provisoire = true
