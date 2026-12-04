@@ -21,6 +21,8 @@ export interface PropositionChoix {
 export interface Classement {
   /** Total de la sélection, paquets entiers. */
   total: number
+  /** Ce que valent les quantités réellement cuisinées ; le reste demeure dans les paquets entamés. */
+  totalUtilise: number
   /** Budget restant (négatif si dépassé). */
   reste: number
   /** Les recettes restantes, celles qui tiennent dans le budget d'abord, puis les moins chères à ajouter. */
@@ -51,5 +53,5 @@ export function classerCandidats(
     })
     .sort((a, b) => Number(b.dansLeBudget) - Number(a.dansLeBudget) || a.coutAjout - b.coutAjout || b.partages - a.partages)
 
-  return { total: actuel.total, reste, propositions }
+  return { total: actuel.total, totalUtilise: actuel.totalUtilise, reste, propositions }
 }

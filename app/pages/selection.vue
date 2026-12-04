@@ -4,7 +4,7 @@
 interface Carte { id: string, nom: string, sousTitre: string | null, image: string | null, minutes: number | null, etiquettes: string[], cout: number }
 interface Choix {
   reglages: { budget: number, personnes: number, repas: number }
-  valide: boolean, total: number, reste: number, selection: Carte[]
+  valide: boolean, total: number, totalUtilise: number, reste: number, selection: Carte[]
 }
 
 const { data: choix, refresh } = await useFetch<Choix>('/api/choix', { key: 'choix' })
@@ -54,9 +54,13 @@ const remplissage = computed(() => Math.min(100, ((choix.value?.total ?? 0) / Ma
         <div>
           <div class="montants">
             <b :class="{ rouge: choix.reste < 0 }">{{ euros(choix.total) }}</b>
-            <span>sur {{ euros(choix.reglages.budget) }}</span>
+            <span>à payer, sur {{ euros(choix.reglages.budget) }}</span>
           </div>
           <div class="jauge"><i :class="{ rouge: choix.reste < 0 }" :style="{ width: `${remplissage}%` }" /></div>
+          <p class="detail-cout">
+            Tu cuisines pour <b>{{ euros(choix.totalUtilise) }}</b> cette semaine ;
+            <b>{{ euros(Math.max(0, choix.total - choix.totalUtilise)) }}</b> restent dans les paquets entamés (sauces, épices, fromages…), réutilisables ensuite.
+          </p>
         </div>
         <div class="actions">
           <NuxtLink to="/" class="btn clair">+ Ajouter des recettes</NuxtLink>
@@ -76,7 +80,7 @@ const remplissage = computed(() => Math.min(100, ((choix.value?.total ?? 0) / Ma
             <span class="sous">{{ c.sousTitre }}</span>
             <div class="infos">
               <span>⏱ {{ c.minutes ?? '?' }} min</span>
-              <span class="prix">≈ {{ euros(c.cout) }}</span>
+              <span class="prix" title="Ce que la recette utilise vraiment ; le total compte les paquets entiers">≈ {{ euros(c.cout) }} utilisés</span>
               <span v-if="c.etiquettes[0]" class="etiquette">{{ c.etiquettes[0] }}</span>
             </div>
           </div>
@@ -95,6 +99,8 @@ const remplissage = computed(() => Math.min(100, ((choix.value?.total ?? 0) / Ma
 .montants { display: flex; align-items: baseline; gap: 8px; }
 .montants b { font-size: 28px; font-weight: 900; letter-spacing: -1px; color: var(--vert-fonce); }
 .montants span { color: var(--texte-doux); }
+.detail-cout { margin: 8px 0 0; font-size: 13.5px; color: var(--texte-doux); max-width: 520px; }
+.detail-cout b { color: var(--texte); }
 .jauge { width: 260px; height: 7px; background: var(--vert-clair); border-radius: 99px; overflow: hidden; margin-top: 8px; }
 .jauge i { display: block; height: 100%; background: var(--vert); border-radius: 99px; transition: width .4s; }
 .montants b.rouge { color: #c8412b; }

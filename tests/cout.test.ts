@@ -185,3 +185,20 @@ describe('chiffrage à partir de la base', () => {
     expect([lirePersonnes('4'), lirePersonnes(undefined), lirePersonnes('0'), lirePersonnes('99'), lirePersonnes('abc')]).toEqual([4, 2, 2, 2, 2])
   })
 })
+
+describe('bouillon : des cubes, pas des litres', () => {
+  test('150 ml de bouillon = 3 g de cube (un cube de 10 g pour 500 ml)', async () => {
+    const { normaliserLigne } = await import('../server/utils/cout')
+    expect(normaliserLigne('Bouillon de légumes à faible teneur en sel', { quantite: 150, unite: 'ml' })).toEqual({ quantite: 3, unite: 'g' })
+    expect(normaliserLigne('Bouillon de bœuf', { quantite: 0.5, unite: 'l' })).toEqual({ quantite: 10, unite: 'g' })
+    expect(normaliserLigne('Cube de bouillon', { quantite: 1, unite: 'pièce' })).toEqual({ quantite: 1, unite: 'pièce' })
+    expect(normaliserLigne('Lait', { quantite: 150, unite: 'ml' })).toEqual({ quantite: 150, unite: 'ml' })
+  })
+  test('trois recettes à 150 ml de bouillon tiennent dans un seul paquet de 12 cubes', async () => {
+    const { calculerAchats } = await import('../server/utils/achats')
+    const cubes = produit({ nom: 'Cubes de bouillon, 12 pcs', conditionnement: '12 x 10 g', prix: 2.4, prixDeBase: 20, uniteDeBase: 'kg' })
+    const recette = (id: string) => ({ id, nom: id, portions: 2, lignes: [{ brut: '150 ml Bouillon', nom: 'Bouillon de légumes', quantite: 150, unite: 'ml' }] })
+    const achats = calculerAchats([recette('a'), recette('b'), recette('c')], 2, () => ({ statut: 'valide', produit: cubes }))
+    expect(achats.lignes[0]).toMatchObject({ paquets: 1, cout: 2.4 })
+  })
+})

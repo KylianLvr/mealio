@@ -110,6 +110,17 @@ export function coutLigne(ligne: Quantite, produit: Produit): { cout: number, fi
   return besoin ? { cout: besoin.quantite * prixUnitaire(besoin.unite, produit), fiabilite: besoin.fiabilite } : null
 }
 
+/**
+ * Ajuste une ligne de recette avant le calcul quand la recette parle d'un
+ * liquide préparé mais qu'on achète autre chose : « 150 ml de bouillon » se fait
+ * avec des cubes (un cube de 10 g pour 500 ml), pas avec 150 g de cubes.
+ */
+export function normaliserLigne(nom: string, ligne: Quantite): Quantite {
+  if (ligne.quantite === null || !/bouillon|fond de/i.test(nom)) return ligne
+  const millilitres = ligne.unite === 'ml' ? ligne.quantite : ligne.unite === 'cl' ? ligne.quantite * 10 : ligne.unite === 'l' ? ligne.quantite * 1000 : null
+  return millilitres === null ? ligne : { quantite: (millilitres / 500) * 10, unite: 'g' }
+}
+
 export interface LigneRecette extends Quantite {
   brut: string
   nom: string
@@ -171,7 +182,7 @@ export function chiffrerRecette(
     // Au placard ou « je m'en passe » : rien à acheter, rien à compter.
     if (statut === 'placard' || statut === 'sans') return { ...base, statut, produit: null, cout: 0, fiabilite: 'ok' }
 
-    const resultat = produit ? coutLigne({ quantite, unite: ligne.unite }, produit) : null
+    const resultat = produit ? coutLigne(normaliserLigne(ligne.nom, { quantite, unite: ligne.unite }), produit) : null
     if (!resultat) {
       // Sans quantité (« à votre convenance »), l'absence de produit ne fausse pas le total.
       if (ligne.quantite !== null) manquants++

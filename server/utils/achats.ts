@@ -3,7 +3,7 @@
 // et un même paquet est partagé entre toutes les recettes qui l'utilisent.
 import type { Produit } from './base'
 import {
-  type Choix, type Fiabilite, type LigneRecette, type UniteBesoin, auCentime, besoinLigne, prixUnitaire, taillePaquet,
+  type Choix, type Fiabilite, type LigneRecette, type UniteBesoin, auCentime, besoinLigne, normaliserLigne, prixUnitaire, taillePaquet,
 } from './cout'
 
 export interface RecetteACuisiner {
@@ -79,7 +79,7 @@ export function calculerAchats(
         continue
       }
       const besoin = produit
-        ? besoinLigne({ quantite: ligne.quantite === null ? null : ligne.quantite * facteur, unite: ligne.unite }, produit)
+        ? besoinLigne(normaliserLigne(ligne.nom, { quantite: ligne.quantite === null ? null : ligne.quantite * facteur, unite: ligne.unite }), produit)
         : null
       if (!produit || !besoin) {
         if (ligne.quantite !== null) manquants.push({ recette: recette.nom, ingredient: ligne.nom })

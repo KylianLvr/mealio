@@ -33,6 +33,7 @@ export default defineEventHandler((event) => {
     reglages: etat.reglages,
     valide: etat.valide,
     total: classement.total,
+    totalUtilise: classement.totalUtilise,
     reste: classement.reste,
     selection: etat.menu.map(carte).filter(Boolean),
     semaines,
