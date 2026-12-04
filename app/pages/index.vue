@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Écran de la réserve de recettes. Les réglages, le menu et la liste de
-// courses viendront aux étapes suivantes.
+// Écran de la réserve de recettes, avec le coût estimé de chacune. Les
+// réglages, le menu et la liste de courses viendront aux étapes suivantes.
 type TypeRecette = 'rapide' | 'classique' | 'longue'
 
 const TYPES: { cle: TypeRecette, nom: string, detail: string }[] = [
@@ -9,7 +9,8 @@ const TYPES: { cle: TypeRecette, nom: string, detail: string }[] = [
   { cle: 'longue', nom: 'Longues', detail: '40 min et plus' },
 ]
 
-const { data: recettes, refresh: relireRecettes } = await useFetch('/api/recettes')
+const personnes = ref(2)
+const { data: recettes, refresh: relireRecettes } = await useFetch('/api/recettes', { query: { personnes } })
 
 // L'état de l'actualisation est tenu par le cadre commun (app.vue) :
 // pendant qu'elle avance, les nouvelles recettes apparaissent ici.
@@ -20,24 +21,50 @@ const typeChoisi = ref<TypeRecette | null>(null)
 const visibles = computed(() => (recettes.value ?? []).filter((r) => !typeChoisi.value || r.type === typeChoisi.value))
 const nombre = (type: TypeRecette) => (recettes.value ?? []).filter((r) => r.type === type).length
 
+const euros = (montant: number) => `${montant.toFixed(2).replace('.', ',')} €`
+
+const coutMoyen = computed(() => {
+  const liste = recettes.value ?? []
+  return liste.length ? liste.reduce((somme, r) => somme + r.cout.total, 0) / liste.length : 0
+})
+
+interface Ligne {
+  brut: string
+  statut: 'valide' | 'provisoire' | 'placard' | 'manquant'
+  produit: { nom: string } | null
+  cout: number | null
+  fiabilite: 'ok' | 'approximatif' | null
+}
+
 const ouverte = ref<string | null>(null)
-const ingredients = ref<{ brut: string }[]>([])
+const lignes = ref<Ligne[]>([])
+
+async function charger(id: string) {
+  const detail = await $fetch<{ lignes: Ligne[] }>(`/api/recettes/${id}`, { query: { personnes: personnes.value } })
+  lignes.value = detail.lignes
+}
 
 async function basculer(id: string) {
   if (ouverte.value === id) {
     ouverte.value = null
     return
   }
-  ingredients.value = await $fetch(`/api/recettes/${id}`)
+  await charger(id)
   ouverte.value = id
 }
+
+// Changer le nombre de personnes recalcule aussi le détail ouvert.
+watch(personnes, () => { if (ouverte.value) charger(ouverte.value) })
+
+const NOTES: Record<string, string> = { provisoire: 'à valider', placard: 'placard', manquant: 'sans prix' }
 </script>
 
 <template>
   <main>
     <h1>Recettes</h1>
     <p class="sous-titre">
-      La réserve dans laquelle le site piochera ton menu de la semaine. Clique sur une recette pour voir ses ingrédients.
+      La réserve dans laquelle le site piochera ton menu de la semaine. Les coûts sont des estimations :
+      ils deviennent fiables à mesure que tu valides les produits dans « Ingrédients ».
     </p>
 
     <div class="tuiles">
@@ -46,23 +73,44 @@ async function basculer(id: string) {
         <div class="valeur">{{ recettes?.length ?? 0 }}</div>
         <div class="note">Menu HelloFresh {{ etat?.semaine }}</div>
       </div>
-      <div v-for="t in TYPES" :key="t.cle" class="verre tuile">
-        <div class="libelle">{{ t.nom }}</div>
-        <div class="valeur">{{ nombre(t.cle) }}</div>
-        <div class="note">{{ t.detail }}</div>
+      <div class="verre tuile">
+        <div class="libelle">Coût moyen estimé</div>
+        <div class="valeur">{{ euros(coutMoyen) }}</div>
+        <div class="note">par recette, pour {{ personnes }} personne{{ personnes > 1 ? 's' : '' }}</div>
+      </div>
+      <div class="verre tuile">
+        <div class="libelle">Rapides</div>
+        <div class="valeur">{{ nombre('rapide') }}</div>
+        <div class="note">20 min maximum</div>
+      </div>
+      <div class="verre tuile">
+        <div class="libelle">Classiques et longues</div>
+        <div class="valeur">{{ nombre('classique') + nombre('longue') }}</div>
+        <div class="note">25 min et plus</div>
       </div>
     </div>
 
-    <div class="filtres">
-      <button class="filtre" :class="{ on: typeChoisi === null }" @click="typeChoisi = null">
-        Toutes
-      </button>
-      <button
-        v-for="t in TYPES" :key="t.cle" class="filtre" :class="{ on: typeChoisi === t.cle }"
-        @click="typeChoisi = t.cle"
-      >
-        {{ t.nom }}
-      </button>
+    <div class="barre">
+      <div class="filtres">
+        <button class="filtre" :class="{ on: typeChoisi === null }" @click="typeChoisi = null">
+          Toutes
+        </button>
+        <button
+          v-for="t in TYPES" :key="t.cle" class="filtre" :class="{ on: typeChoisi === t.cle }"
+          @click="typeChoisi = t.cle"
+        >
+          {{ t.nom }}
+        </button>
+      </div>
+      <div class="filtres personnes">
+        <button class="filtre" :disabled="personnes <= 1" @click="personnes--">
+          −
+        </button>
+        <span class="compte">{{ personnes }} personne{{ personnes > 1 ? 's' : '' }}</span>
+        <button class="filtre" :disabled="personnes >= 12" @click="personnes++">
+          +
+        </button>
+      </div>
     </div>
 
     <p v-if="!visibles.length" class="vide">
@@ -77,15 +125,24 @@ async function basculer(id: string) {
           <span class="sous">{{ r.sousTitre }}</span>
         </span>
         <span class="etiquettes">
-          <span v-for="e in r.etiquettes.slice(0, 3)" :key="e" class="etiquette">{{ e }}</span>
+          <span v-for="e in r.etiquettes.slice(0, 2)" :key="e" class="etiquette">{{ e }}</span>
         </span>
-        <span class="gris droite">{{ r.nbIngredients }} ingrédients</span>
+        <span class="cout">
+          <span class="prix">≈ {{ euros(r.cout.total) }}</span>
+          <span class="gris">
+            {{ r.cout.manquants ? `${r.cout.manquants} sans prix` : `${euros(r.cout.total / personnes)} / pers.` }}
+          </span>
+        </span>
       </button>
       <div v-if="ouverte === r.id" class="detail">
-        <div class="titre">Pour {{ r.portions }} personnes</div>
-        <ul>
-          <li v-for="i in ingredients" :key="i.brut">{{ i.brut }}</li>
-        </ul>
+        <div class="titre">Pour {{ personnes }} personne{{ personnes > 1 ? 's' : '' }} · quantités HelloFresh pour {{ r.portions }}</div>
+        <div v-for="l in lignes" :key="l.brut" class="ingredient">
+          <span>{{ l.brut }}</span>
+          <span class="gris produit">{{ l.produit?.nom ?? '' }}</span>
+          <span v-if="NOTES[l.statut]" class="badge" :class="l.statut">{{ NOTES[l.statut] }}</span>
+          <span v-else-if="l.fiabilite === 'approximatif'" class="badge">approximatif</span>
+          <span class="montant">{{ l.cout === null ? '—' : euros(l.cout) }}</span>
+        </div>
         <a :href="r.url" target="_blank" rel="noopener">Voir la recette sur HelloFresh ↗</a>
       </div>
     </div>
@@ -93,10 +150,14 @@ async function basculer(id: string) {
 </template>
 
 <style scoped>
+.barre { display: flex; justify-content: space-between; align-items: flex-start; }
+.personnes .filtre { font-weight: 800; padding: 6px 12px; }
+.personnes .filtre:disabled { opacity: .3; cursor: default; }
+.compte { padding: 6px 10px; font-size: 13.5px; font-weight: 600; min-width: 104px; text-align: center; }
 .ligne { margin-bottom: 8px; transition: transform .15s, background .15s; }
 .ligne:hover { transform: translateY(-1px); background: rgba(255, 255, 255, .09); }
 .ligne.ouverte { background: var(--sombre); border-color: rgba(255, 90, 54, .6); }
-.resume { display: grid; grid-template-columns: 62px 1fr auto 110px; align-items: center; gap: 14px; width: 100%; padding: 12px 18px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.resume { display: grid; grid-template-columns: 62px 1fr auto 120px; align-items: center; gap: 14px; width: 100%; padding: 12px 18px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .minutes { font-weight: 800; font-size: 20px; letter-spacing: -.5px; color: var(--accent); }
 .minutes small { font-size: 11px; font-weight: 500; margin-left: 3px; color: var(--texte-pale); }
 .texte { min-width: 0; }
@@ -104,10 +165,15 @@ async function basculer(id: string) {
 .sous { display: block; color: var(--texte-doux); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .etiquettes { display: flex; gap: 6px; }
 .etiquette { background: rgba(255, 255, 255, .07); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--texte-doux); white-space: nowrap; }
-.droite { text-align: right; }
+.cout { text-align: right; }
+.cout .prix { display: block; font-weight: 700; font-size: 16px; color: var(--prix); }
 .detail { padding: 2px 18px 18px 94px; }
-.titre { font-size: 11.5px; text-transform: uppercase; letter-spacing: 1.4px; color: var(--texte-pale); margin-bottom: 6px; }
-ul { margin: 0 0 12px; padding: 0; list-style: none; columns: 2; }
-li { padding: 2px 0; }
-a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.titre { font-size: 11.5px; text-transform: uppercase; letter-spacing: 1.4px; color: var(--texte-pale); margin-bottom: 8px; }
+.ingredient { display: grid; grid-template-columns: minmax(220px, 1.1fr) 1fr auto 70px; gap: 12px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, .05); }
+.produit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.montant { text-align: right; font-weight: 600; }
+.badge { font-size: 11.5px; color: var(--prix); border: 1px solid rgba(255, 176, 58, .4); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.badge.placard { color: var(--ok); border-color: rgba(155, 231, 176, .4); }
+.badge.manquant { color: #ff8a70; border-color: rgba(255, 138, 112, .45); }
+a { display: inline-block; margin-top: 12px; color: var(--accent); font-weight: 600; text-decoration: none; }
 </style>

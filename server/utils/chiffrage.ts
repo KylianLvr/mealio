@@ -1,0 +1,74 @@
+// Chiffrage : réunit les recettes de la base, tes choix de produits et le
+// calcul de coût, pour donner le prix estimé de chaque recette.
+import {
+  type Base, type RecetteReserve, listerIngredientsDistincts, listerProduitsAvecPrix, listerRecettes,
+} from './base'
+import { type Choix, type LigneRecette, type RecetteChiffree, chiffrerRecette } from './cout'
+import type { TypeRecette } from './hellofresh'
+import { indexer, proposer } from './rapprochement'
+
+/**
+ * Prépare la fonction qui dit, pour un ingrédient, quel produit utiliser :
+ * le placard d'abord, puis le produit que tu as validé, sinon la meilleure
+ * proposition du site (provisoire), sinon rien.
+ */
+export function preparerChoix(base: Base): (nom: string) => Choix {
+  const index = indexer(listerProduitsAvecPrix(base))
+  const connus = new Map(listerIngredientsDistincts(base).map((i) => [i.nom, i]))
+  const dejaCalcules = new Map<string, Choix>()
+
+  return (nom) => {
+    let choix = dejaCalcules.get(nom)
+    if (!choix) {
+      const ingredient = connus.get(nom)
+      if (ingredient?.auPlacard) choix = { statut: 'placard', produit: null }
+      else if (ingredient?.lien) choix = { statut: 'valide', produit: ingredient.lien }
+      else {
+        const proposition = proposer(nom, index, 1)[0]
+        choix = proposition ? { statut: 'provisoire', produit: proposition.produit } : { statut: 'manquant', produit: null }
+      }
+      dejaCalcules.set(nom, choix)
+    }
+    return choix
+  }
+}
+
+/** Les lignes d'ingrédients de toutes les recettes, rangées par recette. */
+export function lireLignesParRecette(base: Base): Map<string, LigneRecette[]> {
+  const parRecette = new Map<string, LigneRecette[]>()
+  const lignes = base.prepare(
+    'select recette_id, brut, nom, quantite, unite from ingredients order by recette_id, position',
+  ).all() as any[]
+  for (const l of lignes) {
+    const liste = parRecette.get(l.recette_id) ?? []
+    liste.push({ brut: l.brut, nom: l.nom, quantite: l.quantite, unite: l.unite })
+    parRecette.set(l.recette_id, liste)
+  }
+  return parRecette
+}
+
+export type RecetteAvecCout = RecetteReserve & { cout: Omit<RecetteChiffree, 'lignes'> }
+
+/** Les recettes de la réserve avec leur coût estimé pour ce nombre de personnes. */
+export function listerRecettesChiffrees(base: Base, personnes: number, type?: TypeRecette): RecetteAvecCout[] {
+  const choisir = preparerChoix(base)
+  const lignes = lireLignesParRecette(base)
+  return listerRecettes(base, type).map((recette) => {
+    const { total, manquants, incertains } = chiffrerRecette(lignes.get(recette.id) ?? [], recette.portions ?? 2, personnes, choisir)
+    return { ...recette, cout: { total, manquants, incertains } }
+  })
+}
+
+/** Le détail chiffré d'une recette, ligne par ligne. Rend null si la recette n'existe pas. */
+export function chiffrerUneRecette(base: Base, recetteId: string, personnes: number): RecetteChiffree | null {
+  const recette = base.prepare('select portions from recettes where id = ?').get(recetteId) as { portions: number | null } | undefined
+  if (!recette) return null
+  const lignes = lireLignesParRecette(base).get(recetteId) ?? []
+  return chiffrerRecette(lignes, recette.portions ?? 2, personnes, preparerChoix(base))
+}
+
+/** Lit le nombre de personnes d'une demande : entre 1 et 12, 2 par défaut. */
+export function lirePersonnes(valeur: unknown): number {
+  const nombre = Math.round(Number(valeur))
+  return Number.isFinite(nombre) && nombre >= 1 && nombre <= 12 ? nombre : 2
+}
