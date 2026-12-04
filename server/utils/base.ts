@@ -1,6 +1,7 @@
 // La base de données : un simple fichier SQLite sur le Mac.
 // « node:sqlite » est fourni d'origine par Node et par Bun, rien à installer.
 import { DatabaseSync } from 'node:sqlite'
+import type { ProduitMagasin } from './aldi'
 import type { FicheRecette, Menu, TypeRecette } from './hellofresh'
 
 export type Base = DatabaseSync
@@ -31,6 +32,19 @@ const SCHEMA = `
     nom         text not null
   );
   create index if not exists ingredients_par_recette on ingredients(recette_id);
+  create table if not exists produits (
+    magasin         text not null,
+    id              text not null,
+    nom             text not null,
+    marque          text,
+    conditionnement text,
+    prix            real,
+    prix_base       real,
+    unite_base      text,
+    rayon           text not null,
+    lu_le           text not null,
+    primary key (magasin, id)
+  );
   create table if not exists reglages (
     cle    text primary key,
     valeur text not null
@@ -157,4 +171,40 @@ export function ecrireReglage(base: Base, cle: string, valeur: string): void {
   base.prepare(
     'insert into reglages (cle, valeur) values (?, ?) on conflict(cle) do update set valeur = excluded.valeur',
   ).run(cle, valeur)
+}
+
+/** Enregistre les produits d'un rayon ; un produit déjà connu voit son prix mis à jour. */
+export function enregistrerProduits(base: Base, magasin: string, rayon: string, produits: ProduitMagasin[], maintenant: Date): void {
+  const ajouter = base.prepare(`
+    insert into produits (magasin, id, nom, marque, conditionnement, prix, prix_base, unite_base, rayon, lu_le)
+    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    on conflict(magasin, id) do update set
+      nom = excluded.nom, marque = excluded.marque, conditionnement = excluded.conditionnement,
+      prix = excluded.prix, prix_base = excluded.prix_base, unite_base = excluded.unite_base,
+      rayon = excluded.rayon, lu_le = excluded.lu_le
+  `)
+  const instant = maintenant.toISOString()
+  base.exec('begin')
+  try {
+    for (const p of produits) {
+      ajouter.run(magasin, p.id, p.nom, p.marque, p.conditionnement, p.prix, p.prixDeBase, p.uniteDeBase, rayon, instant)
+    }
+    base.exec('commit')
+  } catch (erreur) {
+    base.exec('rollback')
+    throw erreur
+  }
+}
+
+/** Retire les produits qui n'ont pas été revus depuis cette date (ils ont quitté l'assortiment). */
+export function retirerProduitsDisparus(base: Base, magasin: string, depuis: Date): number {
+  const bilan = base.prepare('delete from produits where magasin = ? and lu_le < ?').run(magasin, depuis.toISOString())
+  return Number(bilan.changes)
+}
+
+export function compterProduits(base: Base, magasin: string): { total: number, avecPrix: number } {
+  const ligne = base.prepare(
+    'select count(*) as total, count(prix) as avec_prix from produits where magasin = ?',
+  ).get(magasin) as { total: number, avec_prix: number }
+  return { total: ligne.total, avecPrix: ligne.avec_prix }
 }

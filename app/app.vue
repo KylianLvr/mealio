@@ -62,14 +62,17 @@ const dernierPassage = computed(() => {
       <div class="logo">Mealio</div>
       <div class="etat">
         <template v-if="etat?.enCours">
-          Lecture du menu HelloFresh…
-          <b v-if="etat.total">{{ etat.faits }} / {{ etat.total }} recettes</b>
+          {{ etat.etape === 'prix' ? 'Lecture des prix Aldi…' : 'Lecture du menu HelloFresh…' }}
+          <b v-if="etat.total">{{ etat.faits }} / {{ etat.total }} {{ etat.etape === 'prix' ? 'rayons' : 'recettes' }}</b>
         </template>
         <template v-else-if="etat?.erreur">
           <span class="erreur">Actualisation impossible : {{ etat.erreur }}</span>
         </template>
         <template v-else-if="dernierPassage">
           Menu HelloFresh {{ etat?.semaine }} · actualisé {{ dernierPassage }}
+          <template v-if="etat?.prix.total">
+            · {{ etat.prix.avecPrix }} prix Aldi lus sur {{ etat.prix.total }} produits
+          </template>
         </template>
       </div>
       <button class="btn" :disabled="etat?.enCours" @click="actualiser(true)">

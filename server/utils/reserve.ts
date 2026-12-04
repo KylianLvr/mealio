@@ -35,17 +35,6 @@ export function doitActualiser(derniere: string | null, maintenant: Date): boole
   return date < debutDeSemaine(maintenant)
 }
 
-export interface EtatReserve {
-  enCours: boolean
-  /** Fiches de recettes lues pendant l'actualisation en cours. */
-  faits: number
-  total: number
-  nouvelles: number
-  erreur: string | null
-  derniereActualisation: string | null
-  semaine: string | null
-}
-
 export interface Outils {
   /** Télécharge une page et rend son texte. Remplacé par un faux dans les tests. */
   telecharger: (adresse: string) => Promise<string>

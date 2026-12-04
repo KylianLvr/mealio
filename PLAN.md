@@ -24,6 +24,8 @@ Plan validé le 4 décembre 2026.
 | Ingrédient introuvable | Le site propose un produit remplaçant proche, validé une fois, plutôt que d'écarter la recette |
 | Magasins | Colruyt d'abord, puis Delhaize, puis Aldi |
 | Prix Colruyt | Estimés à partir des prix Aldi, corrigés à la main ; le vrai total se lit dans le panier Colruyt |
+| Fruits et légumes frais | Aldi ne publie pas leur prix : table de départ au kilo, marquée « estimation », corrigée à la main |
+| Git | Tout sur la branche principale, pas de branche par étape |
 | Budget | Le site compose seul le menu sous le budget réglé avant |
 | En plus | Placard, anti-gaspillage (recettes qui partagent des ingrédients) |
 | Écran | Maquette B : tableau de bord sombre, tout sur un écran (`docs/maquettes/`) |
@@ -43,16 +45,22 @@ Plan validé le 4 décembre 2026.
 - [x] 2. Maquette de l'écran principal
 - [x] 3. `.gitignore` et initialisation du projet
 - [x] 4. Réserve de recettes : lecture du menu HelloFresh, classement par type, actualisation hebdomadaire
-- [ ] 5. Prix : lecture des prix Aldi, lien ingrédient → produit, prix estimé corrigeable
+- [ ] 5. Prix
+  - [x] 5a. Catalogue Aldi : lecture hebdomadaire des rayons, produits et prix en base
+  - [ ] 5b. Table de prix au kilo pour les fruits et légumes frais
+  - [ ] 5c. Lien ingrédient → produit : proposition automatique, validation une fois, remplaçant si introuvable
+  - [ ] 5d. Coût d'une recette pour N personnes, prix corrigeable
 - [ ] 6. Composition du menu sous budget, avec placard et anti-gaspillage
 - [ ] 7. Liste de courses et export pour l'IA acheteuse
 - [ ] 8. Delhaize (essai de lecture des prix d'abord), puis Aldi
 
-## Comment ça marche (étape 4)
+## Comment ça marche
 
 - `server/utils/hellofresh.ts` : lit une page HelloFresh et en sort des données propres (aucun appel réseau).
 - `server/utils/base.ts` : la base SQLite (`data/mealio.db`, hors git) et ses tables.
 - `server/utils/reserve.ts` : décide quand actualiser et enchaîne menu puis fiches de recettes.
+- `server/utils/aldi.ts` : lit une page Aldi (aucun appel réseau).
+- `server/utils/catalogue.ts` : parcourt les rayons Aldi et range les produits dans la base.
 - `server/utils/service.ts` : branche tout ça sur le site.
 - `tests/` : tests de la logique, lancés avec `bun test`.
 
