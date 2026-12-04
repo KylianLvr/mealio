@@ -324,6 +324,7 @@ export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: s
         'Je veux être livré à domicile : si le site demande un mode de retrait, choisis la livraison à domicile, mais ne réserve aucun créneau.',
         'Chaque ligne décrit ce dont mes recettes ont besoin (quantité totale et nom de l\'ingrédient). Choisis chez Colruyt le produit qui correspond vraiment à cet ingrédient : cru s\'il est cuisiné (pas de viande déjà cuite ou en tranches), nature s\'il n\'est pas précisé (pas fumé, pas aromatisé), le moins cher (Boni ou Everyday de préférence), dans le plus petit format qui couvre la quantité.',
         'Le « repère Aldi » n\'est qu\'une indication de prix et de format, pas le produit à chercher.',
+        'Si l\'ingrédient exact n\'existe pas, prends l\'équivalent le plus proche pour le même usage en cuisine plutôt que de le sauter (ex. « fromage à la grecque » = feta, « haricots noirs » → haricots rouges, « graines de courge » → pépins de courge ou graines de tournesol), et signale-le.',
         'Pour les fruits et légumes, prends la quantité indiquée ou le plus petit conditionnement qui la couvre.',
       ]
     : ['Prends exactement ces produits, ou le plus proche s\'il n\'est plus disponible.'] // Delhaize

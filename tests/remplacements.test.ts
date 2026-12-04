@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { Produit } from '../server/utils/base'
-import { indexer } from '../server/utils/rapprochement'
+import { indexer, proposer } from '../server/utils/rapprochement'
 import { proposerRemplacants, termesDeRemplacement } from '../server/utils/remplacements'
 
 function produit(nom: string, rayon = 'r'): Produit {
@@ -42,5 +42,32 @@ describe('remplaçants', () => {
   })
   test('rien quand rien ne ressemble', () => {
     expect(proposerRemplacants('Xyzzy', index)).toEqual([])
+  })
+})
+
+describe('précisions qui se contredisent', () => {
+  const index2 = indexer([
+    produit('Graines de grenade'), produit('Courge butternut'), produit('Haricots fins'), produit('Haricots rouges'),
+    produit('Feta grecque'), produit('Fromage frais'), produit('Noisettes'), produit('Vinaigre d\'alcool'),
+  ])
+  const premier2 = (ingredient: string) => proposerRemplacants(ingredient, index2, 1)[0]?.produit.nom ?? '—'
+  const direct = (ingredient: string) => proposer(ingredient, index2, 1)[0]?.produit.nom ?? '—'
+
+  test('jamais de graines de grenade ni de courge entière pour des graines de courge', () => {
+    expect(direct('Graines de courge')).toBe('—')
+    expect(premier2('Graines de courge')).toBe('—')
+  })
+  test('des haricots rouges plutôt que des haricots verts pour des haricots noirs', () => {
+    expect(direct('Haricots noirs')).toBe('—')
+    expect(premier2('Haricots noirs')).toBe('Haricots rouges')
+  })
+  test('le fromage à la grecque est de la feta', () => {
+    expect(direct('Fromage à la grecque')).toBe('Feta grecque')
+  })
+  test('une simple précision n\'empêche rien : noisettes grillées → noisettes', () => {
+    expect(direct('Noisettes grillées')).toBe('Noisettes')
+  })
+  test('un vinaigre reste un vinaigre', () => {
+    expect(premier2('Vinaigre balsamique noir')).toBe('Vinaigre d\'alcool')
   })
 })

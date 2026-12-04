@@ -9,6 +9,13 @@ const MOTS_VIDES = new Set([
   'frais', 'fraîche', 'fraîches', 'bio', 'aop',
 ])
 
+/** Des précisions qui ne changent pas la nature d'un produit (« Pecorino râpé » reste du pecorino). */
+const SIMPLES_PRECISIONS = new Set([
+  'rapee', 'rape', 'dop', 'aop', 'igp', 'extra', 'grillee', 'grille', 'sechee', 'seche', 'concasse',
+  'concassee', 'effilee', 'moulu', 'moulue', 'entier', 'entiere', 'coupe', 'coupee', 'tranche', 'tranchee', 'conserve',
+  'surgele', 'cuit', 'cuite', 'nature', 'classique', 'pack', 'pc', 'pcs', 'xxl', 'mini', 'maxi', 'jeune', 'vieux', 'italien', 'italienne',
+])
+
 const sansAccents = (mot: string) => mot.normalize('NFD').replace(/[̀-ͯ]/g, '')
 
 /**
@@ -25,7 +32,8 @@ export function motsCles(texte: string): string[] {
     .filter((mot) => mot.length > 1 && !MOTS_VIDES.has(mot))
     // Un « é » final est gardé à part : « pâté » n'est pas « pâte », ni « côté » « côte ».
     .map((mot) => sansAccents(mot.replace(/é$/, 'ee')))
-    .map((mot) => (mot.length > 3 ? mot.replace(/[sx]$/, '') : mot))
+    // « pâtes » (pasta) garde son pluriel pour ne pas devenir « pâte » (pâte de curry, pâte feuilletée).
+    .map((mot) => (mot.length > 3 && mot !== 'pates' ? mot.replace(/[sx]$/, '') : mot))
 }
 
 /**
@@ -50,8 +58,16 @@ export function noter(ingredient: string[], produit: string[]): number {
   // Le nom d'un produit commence par ce qu'il est : « Filet de poisson en sauce » est un filet,
   // pas une sauce. Même premier mot : rien ; premier mot présent ailleurs dans l'ingrédient : un peu
   // moins bien ; premier mot étranger à l'ingrédient : nettement moins bien.
-  const debut = produit[0] === ingredient[0] ? 1 : dansIngredient.has(produit[0]!) ? 0.8 : 0.6
-  return (trouve / total) * (0.6 + 0.4 * (communs / produit.length)) * debut
+  // Le mot principal de l'ingrédient doit se retrouver dans le produit : « Vin blanc » n'est pas
+  // du « vinaigre de vin blanc ».
+  const debut = produit[0] === ingredient[0] ? 1
+    : !dansProduit.has(ingredient[0]!) ? 0.5
+      : dansIngredient.has(produit[0]!) ? 0.8 : 0.6
+  // Deux précisions qui se contredisent : « graines de courge » ne sont pas des « graines de grenade »,
+  // ni « haricots noirs » des « haricots verts ». Un produit sans précision (« Noisettes » pour
+  // « Noisettes grillées ») n'est pas concerné.
+  const distinctif = seContredisent(ingredient, produit) ? 0.55 : 1
+  return (trouve / total) * (0.6 + 0.4 * (communs / produit.length)) * debut * distinctif
 }
 
 export interface ProduitIndexe {
@@ -73,8 +89,28 @@ export interface Proposition {
 const NOTE_MINIMALE = 0.34
 
 /** Les meilleurs produits pour cet ingrédient : les plus ressemblants d'abord, puis les moins chers. */
+/**
+ * Noms de recette qui désignent un produit vendu sous un autre nom : on cherche
+ * directement ce produit (« fromage à la grecque » est de la feta).
+ */
+const SYNONYMES: [RegExp, string][] = [
+  [/fromage (à|a) la grecque|fromage grec\b/i, 'Feta'],
+  [/\bdemi-glace\b/i, 'Bouillon'],
+]
+
+/** Le nom à chercher pour un ingrédient, une fois ses synonymes appliqués. */
+export const nomACHercher = (ingredient: string) => SYNONYMES.find(([motif]) => motif.test(ingredient))?.[1] ?? ingredient
+
+/** Vrai si deux noms ont chacun une précision qui contredit l'autre (« graines de courge » / « graines de grenade »). */
+export function seContredisent(ingredient: string[], produit: string[]): boolean {
+  const precision = (mots: string[]) => mots.slice(1).find((mot) => !SIMPLES_PRECISIONS.has(mot))
+  const p1 = precision(ingredient)
+  const p2 = precision(produit)
+  return p1 !== undefined && p2 !== undefined && !produit.includes(p1) && !ingredient.includes(p2)
+}
+
 export function proposer(ingredient: string, index: ProduitIndexe[], maximum = 3): Proposition[] {
-  const mots = motsCles(ingredient)
+  const mots = motsCles(nomACHercher(ingredient))
   const prixDe = (p: Produit) => p.prixDeBase ?? p.prix ?? Number.POSITIVE_INFINITY
   return index
     .map(({ produit, mots: motsProduit }) => ({ produit, note: Math.round(noter(mots, motsProduit) * 100) / 100 }))
