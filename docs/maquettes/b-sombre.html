@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Maquette B — Tableau de bord sombre</title>
+<script src="data.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 14.5px/1.45 -apple-system, "Helvetica Neue", sans-serif; background: #111315; color: #e8e9ea; width: 1440px; height: 900px; overflow: hidden; display: grid; grid-template-columns: 290px 1fr 370px; }
+  .col { padding: 26px 24px; height: 900px; }
+  .gauche { background: #17191c; border-right: 1px solid #25282c; }
+  .droite { background: #17191c; border-left: 1px solid #25282c; }
+  .logo { font-weight: 800; font-size: 17px; letter-spacing: 2px; text-transform: uppercase; color: #ff5a36; margin-bottom: 28px; }
+  .titre { font-size: 11.5px; text-transform: uppercase; letter-spacing: 1.4px; color: #7d848c; margin: 20px 0 8px; }
+  .champ { background: #0f1113; border: 1px solid #2a2e33; border-radius: 8px; padding: 10px 12px; display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .champ b { font-size: 16px; }
+  .type { display: inline-block; padding: 6px 12px; border-radius: 6px; border: 1px solid #2a2e33; margin: 0 6px 6px 0; color: #9aa1a8; }
+  .type.on { background: #ff5a36; border-color: #ff5a36; color: #111; font-weight: 700; }
+  .btn { display: block; width: 100%; text-align: center; background: #ff5a36; color: #111; font-weight: 800; border-radius: 8px; padding: 12px; margin-top: 22px; }
+  .btn.creux { background: transparent; color: #ff5a36; border: 1px solid #ff5a36; margin-top: 10px; }
+  .placard { color: #9aa1a8; font-size: 13.5px; line-height: 1.7; }
+  h1 { font-size: 24px; letter-spacing: -.4px; }
+  .jauge-zone { display: flex; align-items: center; gap: 18px; margin: 18px 0 22px; }
+  .gros { font-size: 40px; font-weight: 800; letter-spacing: -1.5px; }
+  .gros small { font-size: 16px; color: #7d848c; font-weight: 500; letter-spacing: 0; }
+  .barre { flex: 1; height: 8px; background: #25282c; border-radius: 99px; overflow: hidden; }
+  .barre i { display: block; height: 100%; background: linear-gradient(90deg, #ff5a36, #ffb03a); }
+  .estime { font-size: 12px; color: #ffb03a; border: 1px solid #5a4317; border-radius: 6px; padding: 2px 8px; }
+  .ligne { display: grid; grid-template-columns: 52px 1fr 90px 80px 96px; align-items: center; gap: 14px; background: #17191c; border: 1px solid #25282c; border-radius: 10px; padding: 14px 16px; margin-bottom: 10px; }
+  .jour { font-weight: 800; color: #ff5a36; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; }
+  .nom { font-weight: 650; font-size: 15.5px; }
+  .src { color: #7d848c; font-size: 13px; }
+  .gris { color: #9aa1a8; font-size: 13.5px; }
+  .prix { font-weight: 800; font-size: 16px; text-align: right; }
+  .remp { text-align: right; color: #ff5a36; font-size: 13px; font-weight: 600; }
+  .astuce { border-left: 3px solid #ffb03a; background: #1b1c1a; padding: 12px 14px; border-radius: 0 8px 8px 0; color: #d9c9a3; font-size: 13.5px; margin-top: 16px; }
+  h2 { font-size: 17px; }
+  .rayon { font-size: 11.5px; text-transform: uppercase; letter-spacing: 1.4px; color: #7d848c; margin: 15px 0 5px; }
+  .item { display: flex; gap: 9px; padding: 4px 0; }
+  .item span:nth-child(2) { flex: 1; }
+  .q { color: #7d848c; }
+  .case { width: 14px; height: 14px; border: 1.5px solid #4a5058; border-radius: 3px; margin-top: 4px; }
+</style></head><body>
+<div class="col gauche">
+  <div class="logo">Menu · semaine 50</div>
+  <div class="titre">Réglages</div>
+  <div class="champ"><span>Budget max</span><b id="b"></b></div>
+  <div class="champ"><span>Personnes</span><b id="p"></b></div>
+  <div class="champ"><span>Repas</span><b id="r"></b></div>
+  <div class="champ"><span>Magasin</span><b id="m"></b></div>
+  <div class="titre">Types de recettes</div>
+  <div id="types"></div>
+  <div class="titre">Mon placard</div>
+  <div class="placard" id="placard"></div>
+  <div class="btn">Recomposer le menu</div>
+</div>
+<div class="col">
+  <h1>Menu de la semaine</h1>
+  <div class="jauge-zone">
+    <div class="gros"><span id="total"></span> <small id="max"></small></div>
+    <div class="barre"><i id="jauge"></i></div>
+    <span class="estime">prix estimés</span>
+  </div>
+  <div id="menu"></div>
+  <div class="astuce" id="astuce"></div>
+</div>
+<div class="col droite">
+  <h2>Liste de courses</h2>
+  <div class="gris" id="resume"></div>
+  <div id="liste"></div>
+  <div class="btn">Copier pour l'IA acheteuse</div>
+  <div class="btn creux">Corriger un prix</div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  $("b").textContent = SEMAINE.budget + " €"; $("p").textContent = SEMAINE.personnes; $("r").textContent = SEMAINE.repas; $("m").textContent = SEMAINE.magasin;
+  $("types").innerHTML = SEMAINE.types.map(t => `<span class="type ${SEMAINE.typesActifs.includes(t) ? "on" : ""}">${t}</span>`).join("");
+  $("placard").innerHTML = PLACARD.map(x => "✓ " + x).join("<br>");
+  $("total").textContent = euro(TOTAL); $("max").textContent = "/ " + SEMAINE.budget + " €";
+  $("jauge").style.width = (TOTAL / SEMAINE.budget * 100) + "%";
+  $("menu").innerHTML = MENU.map(r => `<div class="ligne"><span class="jour">${r.jour}</span><div><div class="nom">${r.nom}</div><div class="src">${r.source}</div></div><span class="gris">${r.type}</span><span class="gris">${r.temps} min</span><div><div class="prix">${euro(r.prix)}</div><div class="remp">Remplacer</div></div></div>`).join("");
+  $("astuce").textContent = "Anti-gaspillage : " + ASTUCE;
+  $("resume").textContent = `${LISTE.reduce((s, r) => s + r.lignes.length, 0)} produits · ${SEMAINE.magasin}`;
+  $("liste").innerHTML = LISTE.map(r => `<div class="rayon">${r.rayon}</div>` + r.lignes.map(l => `<div class="item"><span class="case"></span><span>${l[0]} <span class="q">· ${l[1]}</span></span><span>${euro(l[2])}</span></div>`).join("")).join("");
+</script>
+</body></html>

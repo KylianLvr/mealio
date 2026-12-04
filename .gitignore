@@ -1,0 +1,38 @@
+# Nuxt : dossiers fabriqués automatiquement au lancement ou à la compilation
+.output
+.data
+.nuxt
+.nitro
+.cache
+dist
+
+# Dépendances (réinstallées avec « bun install »)
+node_modules
+
+# Journaux
+logs
+*.log
+
+# Base de données SQLite locale : recettes, prix corrigés, placard.
+# Ce sont tes données, pas du code. Les fichiers -wal, -shm et -journal
+# sont des fichiers de travail que SQLite crée à côté de la base.
+*.db
+*.sqlite
+*.sqlite3
+*-wal
+*-shm
+*-journal
+
+# Fichiers du Mac et des éditeurs
+.DS_Store
+.fleet
+.idea
+
+# Secrets et réglages locaux (jamais dans git)
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Note : bun.lock n'est PAS ignoré. Il doit être enregistré dans git,
+# c'est lui qui garantit les mêmes versions à chaque installation.
