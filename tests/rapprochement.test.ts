@@ -12,7 +12,7 @@ import { decouperIngredient } from '../server/utils/hellofresh'
 import { indexer, motsCles, noter, proposer } from '../server/utils/rapprochement'
 
 function produit(nom: string, prixDeBase: number | null = 5, id = nom): Produit {
-  return { magasin: 'aldi', id, nom, marque: null, conditionnement: null, prix: prixDeBase, prixDeBase, uniteDeBase: 'kg', poidsPieceG: null }
+  return { magasin: 'aldi', id, nom, marque: null, conditionnement: null, prix: prixDeBase, prixDeBase, uniteDeBase: 'kg', poidsPieceG: null, rayon: null, prixCorrige: false }
 }
 
 describe('motsCles', () => {
@@ -178,7 +178,7 @@ describe('versions de la base', () => {
 
       const base = ouvrirBase(chemin)
       expect(listerProduitsAvecPrix(base)).toMatchObject([{ nom: 'Crème', prix: 1.5, poidsPieceG: null }])
-      expect((base.prepare('pragma user_version').get() as any).user_version).toBe(3)
+      expect((base.prepare('pragma user_version').get() as any).user_version).toBe(4)
       expect(base.prepare('select count(*) as n from placard').get()).toEqual({ n: 0 })
       base.close()
 

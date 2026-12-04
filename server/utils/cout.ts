@@ -1,7 +1,7 @@
 // Coût d'une recette : ce que coûte la part RÉELLEMENT utilisée de chaque
 // produit (100 g d'un pot de 250 g = 40 % de son prix). Le compte en paquets
-// entiers, lui, se fera au niveau du menu de la semaine, où un même pot peut
-// servir à plusieurs recettes.
+// entiers se fait au niveau du menu de la semaine (voir achats.ts), où un même
+// pot peut servir à plusieurs recettes.
 import type { Produit } from './base'
 
 /** « ok » : calcul direct. « approximatif » : il a fallu supposer un poids ou une équivalence. */
@@ -19,18 +19,52 @@ export interface Quantite {
   unite: string | null
 }
 
-/**
- * Coût de la quantité demandée, d'après le prix du produit. Rend null quand
- * le produit n'a aucun prix utilisable.
- */
-export function coutLigne(ligne: Quantite, produit: Produit): { cout: number, fiabilite: Fiabilite } | null {
-  // « À votre convenance » (sel, poivre) : pas de quantité, donc pas de coût.
-  if (ligne.quantite === null) return { cout: 0, fiabilite: 'ok' }
+export type UniteDeBase = 'kg' | 'l' | 'pièce'
+/** « paquet » : le produit n'a qu'un prix au paquet, on compte donc en (fractions de) paquets. */
+export type UniteBesoin = UniteDeBase | 'paquet'
 
+const estUneUniteDeBase = (unite: string | null): unite is UniteDeBase => unite === 'kg' || unite === 'l' || unite === 'pièce'
+
+/**
+ * Ce que contient un paquet, dans l'unité de base du produit : « 500 g » → 0,5 kg.
+ * Déduit du prix (paquet ÷ prix au kilo) quand c'est possible, sinon lu sur
+ * l'étiquette (« 2 x 250 g », « 75 cl », « 6 pcs »). Rend null si on ne sait pas.
+ */
+export function taillePaquet(produit: Produit): { valeur: number, unite: UniteDeBase } | null {
+  if (produit.prix !== null && produit.prixDeBase !== null && produit.prixDeBase > 0 && estUneUniteDeBase(produit.uniteDeBase)) {
+    return { valeur: produit.prix / produit.prixDeBase, unite: produit.uniteDeBase }
+  }
+  const etiquette = (produit.conditionnement ?? '').toLowerCase().replace(/,/g, '.')
+  const mesure = /(?:(\d+)\s*x\s*)?(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l)\b/.exec(etiquette)
+  if (mesure) {
+    const unite = mesure[3]!
+    const facteur = unite in EN_KILOS ? EN_KILOS[unite]! : EN_LITRES[unite]!
+    return { valeur: Number(mesure[1] ?? 1) * Number(mesure[2]) * facteur, unite: unite in EN_KILOS ? 'kg' : 'l' }
+  }
+  const pieces = /(\d+)\s*(?:pcs|pce|pièces?)\b/.exec(etiquette)
+  return pieces ? { valeur: Number(pieces[1]), unite: 'pièce' } : null
+}
+
+export interface Besoin {
+  quantite: number
+  unite: UniteBesoin
+  fiabilite: Fiabilite
+}
+
+/**
+ * La quantité de produit qu'une ligne de recette demande, dans l'unité où le
+ * produit est vendu. Rend null quand le produit n'a aucun prix utilisable.
+ */
+export function besoinLigne(ligne: Quantite, produit: Produit): Besoin | null {
   const { prix, prixDeBase, uniteDeBase } = produit
-  const auPoidsOuVolume = prixDeBase !== null && (uniteDeBase === 'kg' || uniteDeBase === 'l')
-  const paquetEntier = () => (prix !== null ? { cout: ligne.quantite! * prix, fiabilite: 'approximatif' as const } : null)
+  const aUnPrixDeBase = prixDeBase !== null && estUneUniteDeBase(uniteDeBase)
+  if (!aUnPrixDeBase && prix === null) return null
+
+  // « À votre convenance » (sel, poivre) : pas de quantité, donc rien à compter.
+  if (ligne.quantite === null) return { quantite: 0, unite: aUnPrixDeBase ? uniteDeBase as UniteDeBase : 'paquet', fiabilite: 'ok' }
+
   const unite = ligne.unite ?? ''
+  const auPoidsOuVolume = aUnPrixDeBase && uniteDeBase !== 'pièce'
 
   // La recette donne un poids ou un volume.
   if (unite in EN_KILOS || unite in EN_LITRES) {
@@ -39,24 +73,41 @@ export function coutLigne(ligne: Quantite, produit: Produit): { cout: number, fi
     if (auPoidsOuVolume) {
       // Poids contre litre (ou l'inverse) : on suppose qu'un litre pèse un kilo.
       const memeNature = estUnPoids === (uniteDeBase === 'kg')
-      return { cout: mesure * prixDeBase, fiabilite: memeNature ? 'ok' : 'approximatif' }
+      return { quantite: mesure, unite: uniteDeBase as UniteDeBase, fiabilite: memeNature ? 'ok' : 'approximatif' }
     }
-    if (uniteDeBase === 'pièce' && prixDeBase !== null && produit.poidsPieceG) {
-      return { cout: (mesure * 1000 / produit.poidsPieceG) * prixDeBase, fiabilite: 'approximatif' }
+    if (aUnPrixDeBase && produit.poidsPieceG) {
+      return { quantite: mesure * 1000 / produit.poidsPieceG, unite: 'pièce', fiabilite: 'approximatif' }
     }
-    // Produit vendu au paquet sans prix au kilo : on compte un paquet.
-    return prix !== null ? { cout: prix, fiabilite: 'approximatif' } : null
+    if (prix === null) return null
+    // Produit vendu au paquet sans prix au kilo : une fraction du paquet si on connaît sa taille, sinon un paquet.
+    const taille = taillePaquet(produit)
+    if (taille && taille.unite !== 'pièce' && taille.valeur > 0) {
+      const memeNature = estUnPoids === (taille.unite === 'kg')
+      return { quantite: mesure / taille.valeur, unite: 'paquet', fiabilite: memeNature ? 'ok' : 'approximatif' }
+    }
+    return { quantite: 1, unite: 'paquet', fiabilite: 'approximatif' }
   }
 
   // La recette compte des unités : pièces, sachets, tranches, ou rien (« 1 Concentré de tomate »).
-  if (uniteDeBase === 'pièce' && prixDeBase !== null) return { cout: ligne.quantite * prixDeBase, fiabilite: 'ok' }
+  if (aUnPrixDeBase && uniteDeBase === 'pièce') return { quantite: ligne.quantite, unite: 'pièce', fiabilite: 'ok' }
   if (auPoidsOuVolume) {
     const poids = produit.poidsPieceG ?? POIDS_SUPPOSE_G[unite]
     if (poids) {
-      return { cout: ligne.quantite * (poids / 1000) * prixDeBase, fiabilite: produit.poidsPieceG ? 'ok' : 'approximatif' }
+      return { quantite: ligne.quantite * poids / 1000, unite: uniteDeBase as UniteDeBase, fiabilite: produit.poidsPieceG ? 'ok' : 'approximatif' }
     }
   }
-  return paquetEntier()
+  return prix !== null ? { quantite: ligne.quantite, unite: 'paquet', fiabilite: 'approximatif' } : null
+}
+
+/** Prix d'une unité de besoin : le paquet, ou le kilo, le litre, la pièce. */
+export function prixUnitaire(unite: UniteBesoin, produit: Produit): number {
+  return (unite === 'paquet' ? produit.prix : produit.prixDeBase) ?? 0
+}
+
+/** Coût de la quantité demandée, d'après le prix du produit. Rend null quand le produit n'a aucun prix utilisable. */
+export function coutLigne(ligne: Quantite, produit: Produit): { cout: number, fiabilite: Fiabilite } | null {
+  const besoin = besoinLigne(ligne, produit)
+  return besoin ? { cout: besoin.quantite * prixUnitaire(besoin.unite, produit), fiabilite: besoin.fiabilite } : null
 }
 
 export interface LigneRecette extends Quantite {
@@ -95,7 +146,7 @@ export interface RecetteChiffree {
   lignes: LigneChiffree[]
 }
 
-const auCentime = (montant: number) => Math.round(montant * 100) / 100
+export const auCentime = (montant: number) => Math.round(montant * 100) / 100
 
 /**
  * Chiffre une recette pour un nombre de personnes. Les quantités de la recette

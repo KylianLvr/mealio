@@ -1,0 +1,153 @@
+import { describe, expect, test } from 'bun:test'
+import { type RecetteACuisiner, calculerAchats } from '../server/utils/achats'
+import type { Produit } from '../server/utils/base'
+import type { Choix, LigneRecette } from '../server/utils/cout'
+import { type Candidat, composerMenu, hasard } from '../server/utils/menu'
+
+function produit(champs: Partial<Produit>): Produit {
+  return {
+    magasin: 'aldi', id: champs.nom ?? '1', nom: 'Produit', marque: null, conditionnement: null,
+    prix: null, prixDeBase: null, uniteDeBase: null, poidsPieceG: null, rayon: null, prixCorrige: false, ...champs,
+  }
+}
+
+const PRODUITS: Record<string, Produit> = {
+  'Crème': produit({ nom: 'Crème', conditionnement: '250 g', prix: 1, prixDeBase: 4, uniteDeBase: 'kg', rayon: 'laitiers' }),
+  'Farfalle': produit({ nom: 'Farfalle', conditionnement: '500 g', prix: 1, prixDeBase: 2, uniteDeBase: 'kg', rayon: 'pates' }),
+  'Oignon': produit({ magasin: 'estimation', nom: 'Oignon', prixDeBase: 1.5, uniteDeBase: 'kg', poidsPieceG: 120, rayon: 'frais' }),
+  'Concentré': produit({ nom: 'Concentré', conditionnement: '70 g', prix: 0.5, rayon: 'conserves' }),
+  'Saumon': produit({ nom: 'Saumon', conditionnement: '250 g', prix: 6, prixDeBase: 24, uniteDeBase: 'kg', rayon: 'poisson' }),
+  'Riz': produit({ nom: 'Riz', conditionnement: '1 kg', prix: 2, prixDeBase: 2, uniteDeBase: 'kg', rayon: 'pates' }),
+}
+const AU_PLACARD = new Set(['Huile'])
+const PROVISOIRES = new Set(['Farfalle'])
+
+function choisir(nom: string): Choix {
+  if (AU_PLACARD.has(nom)) return { statut: 'placard', produit: null }
+  const trouve = PRODUITS[nom]
+  if (!trouve) return { statut: 'manquant', produit: null }
+  return { statut: PROVISOIRES.has(nom) ? 'provisoire' : 'valide', produit: trouve }
+}
+
+function ligne(quantite: number | null, unite: string | null, nom: string): LigneRecette {
+  return { brut: `${quantite ?? ''} ${unite ?? ''} ${nom}`.trim(), nom, quantite, unite }
+}
+
+function recette(id: string, lignes: LigneRecette[], type: Candidat['type'] = 'rapide'): Candidat {
+  return { id, nom: `Recette ${id}`, portions: 2, lignes, type, complete: lignes.every((l) => l.quantite === null || choisir(l.nom).statut !== 'manquant') }
+}
+
+const patesCreme = recette('pates', [ligne(100, 'g', 'Crème'), ligne(200, 'g', 'Farfalle'), ligne(1, 'pièce', 'Oignon'), ligne(1, 'cs', 'Huile')])
+const gratin = recette('gratin', [ligne(150, 'g', 'Crème'), ligne(2, 'pièce', 'Oignon')])
+const saumon = recette('saumon', [ligne(250, 'g', 'Saumon'), ligne(150, 'g', 'Riz')], 'classique')
+const mystere = recette('mystere', [ligne(100, 'g', 'Riz'), ligne(1, 'sachet', 'Sumac')])
+
+describe('calculerAchats', () => {
+  test('compte des paquets entiers et laisse le placard de côté', () => {
+    const achats = calculerAchats([patesCreme], 2, choisir)
+    const parNom = Object.fromEntries(achats.lignes.map((l) => [l.produit.nom, l]))
+    expect(parNom['Crème']).toMatchObject({ paquets: 1, cout: 1, coutUtilise: 0.4 })
+    expect(parNom['Farfalle']).toMatchObject({ paquets: 1, cout: 1, coutUtilise: 0.4, provisoire: true })
+    expect(parNom['Oignon']).toMatchObject({ paquets: null, cout: 0.18, coutUtilise: 0.18 }) // vendu au poids
+    expect(achats.total).toBe(2.18)
+    expect(achats.totalUtilise).toBe(0.98)
+    expect(achats.placard).toEqual(['Huile'])
+    expect(achats.manquants).toEqual([])
+  })
+
+  test('deux recettes se partagent le même pot', () => {
+    const achats = calculerAchats([patesCreme, gratin], 2, choisir)
+    const creme = achats.lignes.find((l) => l.produit.nom === 'Crème')!
+    expect(creme.paquets).toBe(1) // 100 g + 150 g = un seul pot de 250 g
+    expect(creme.recettes).toEqual(['Recette pates', 'Recette gratin'])
+    expect(creme.cout).toBe(1)
+    expect(creme.coutUtilise).toBe(1)
+  })
+
+  test('plus de monde, plus de paquets', () => {
+    const creme = (personnes: number) => calculerAchats([patesCreme, gratin], personnes, choisir).lignes.find((l) => l.produit.nom === 'Crème')!
+    expect(creme(4).paquets).toBe(2) // 500 g
+    expect(creme(6).paquets).toBe(3) // 750 g
+  })
+
+  test('un produit au paquet sans prix au kilo : les fractions s\'additionnent', () => {
+    const a = recette('a', [ligne(35, 'g', 'Concentré')])
+    const b = recette('b', [ligne(30, 'g', 'Concentré')])
+    const c = recette('c', [ligne(40, 'g', 'Concentré')])
+    expect(calculerAchats([a, b], 2, choisir).lignes[0]).toMatchObject({ paquets: 1, cout: 0.5 })
+    expect(calculerAchats([a, b, c], 2, choisir).lignes[0]).toMatchObject({ paquets: 2, cout: 1 })
+  })
+
+  test('un ingrédient sans produit est signalé, pas compté', () => {
+    const achats = calculerAchats([mystere], 2, choisir)
+    expect(achats.manquants).toEqual([{ recette: 'Recette mystere', ingredient: 'Sumac' }])
+    expect(achats.lignes.map((l) => l.produit.nom)).toEqual(['Riz'])
+  })
+
+  test('les achats sont rangés par rayon', () => {
+    const rayons = calculerAchats([patesCreme, saumon], 2, choisir).lignes.map((l) => l.produit.rayon)
+    expect(rayons).toEqual([...rayons].sort())
+  })
+})
+
+describe('hasard', () => {
+  test('la même graine donne la même suite, une autre graine une autre suite', () => {
+    const suite = (graine: number) => { const tirer = hasard(graine); return [tirer(), tirer(), tirer()] }
+    expect(suite(7)).toEqual(suite(7))
+    expect(suite(7)).not.toEqual(suite(8))
+    expect(suite(7).every((n) => n >= 0 && n < 1)).toBe(true)
+  })
+})
+
+describe('composerMenu', () => {
+  const candidats = [patesCreme, gratin, saumon, mystere]
+  const demande = { budget: 50, personnes: 2, repas: 2, types: [], graine: 1 }
+
+  test('rend le nombre de repas demandé, sans doublon', () => {
+    const menu = composerMenu(candidats, demande, choisir)
+    expect(menu.recettes).toHaveLength(2)
+    expect(new Set(menu.recettes).size).toBe(2)
+    expect(menu.dansLeBudget).toBe(true)
+  })
+
+  test('préfère les recettes qui partagent leurs paquets', () => {
+    // pâtes + gratin utilisent tout le pot de crème : c'est la paire qui gaspille le moins.
+    for (const graine of [1, 2, 3, 4, 5]) {
+      expect([...composerMenu(candidats, { ...demande, graine }, choisir).recettes].sort()).toEqual(['gratin', 'pates'])
+    }
+  })
+
+  test('reste sous le budget quand c\'est possible', () => {
+    // Le saumon (6 €) ne rentre pas dans 5 €.
+    const menu = composerMenu(candidats, { ...demande, budget: 5 }, choisir)
+    expect(menu.recettes).not.toContain('saumon')
+    expect(menu.achats.total).toBeLessThanOrEqual(5)
+  })
+
+  test('signale un budget impossible à tenir', () => {
+    const menu = composerMenu(candidats, { ...demande, budget: 1 }, choisir)
+    expect(menu.dansLeBudget).toBe(false)
+    expect(menu.recettes).toHaveLength(2)
+  })
+
+  test('respecte les types demandés', () => {
+    const menu = composerMenu(candidats, { ...demande, repas: 1, types: ['classique'] }, choisir)
+    expect(menu.recettes).toEqual(['saumon'])
+  })
+
+  test('garde les recettes verrouillées et écarte celles qu\'on remplace', () => {
+    const menu = composerMenu(candidats, { ...demande, garder: ['saumon'], exclure: ['gratin'] }, choisir)
+    expect(menu.recettes[0]).toBe('saumon')
+    expect(menu.recettes).not.toContain('gratin')
+    expect(menu.recettes).toHaveLength(2)
+  })
+
+  test('n\'utilise une recette incomplète que s\'il n\'y a pas assez de recettes complètes', () => {
+    expect(composerMenu(candidats, { ...demande, repas: 3 }, choisir).recettes).not.toContain('mystere')
+    expect(composerMenu(candidats, { ...demande, repas: 4 }, choisir).recettes).toContain('mystere')
+  })
+
+  test('s\'il n\'y a pas assez de recettes, rend celles qui existent', () => {
+    expect(composerMenu(candidats, { ...demande, repas: 9 }, choisir).recettes).toHaveLength(4)
+  })
+})

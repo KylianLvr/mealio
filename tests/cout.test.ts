@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import type { Produit } from '../server/utils/base'
-import { type Choix, type LigneRecette, chiffrerRecette, coutLigne } from '../server/utils/cout'
+import { type Choix, type LigneRecette, besoinLigne, chiffrerRecette, coutLigne, taillePaquet } from '../server/utils/cout'
 
 function produit(champs: Partial<Produit>): Produit {
   return {
     magasin: 'aldi', id: '1', nom: 'Produit', marque: null, conditionnement: null,
-    prix: null, prixDeBase: null, uniteDeBase: null, poidsPieceG: null, ...champs,
+    prix: null, prixDeBase: null, uniteDeBase: null, poidsPieceG: null, rayon: null, prixCorrige: false, ...champs,
   }
 }
 
@@ -43,9 +43,15 @@ describe('coutLigne', () => {
     expect(resultat.cout).toBeCloseTo(3)
     expect(resultat.fiabilite).toBe('approximatif')
   })
-  test('sans unité ni prix au kilo, on compte des paquets entiers', () => {
+  test('sans unité ni prix au kilo, on compte des paquets', () => {
     expect(coutLigne({ quantite: 1, unite: null }, concentre)).toEqual({ cout: 0.5, fiabilite: 'approximatif' })
-    expect(coutLigne({ quantite: 20, unite: 'g' }, concentre)).toEqual({ cout: 0.5, fiabilite: 'approximatif' })
+  })
+  test('un poids sur un produit au paquet : la fraction du paquet si sa taille est écrite', () => {
+    const resultat = coutLigne({ quantite: 35, unite: 'g' }, concentre)!
+    expect(resultat.cout).toBeCloseTo(0.25)
+    expect(resultat.fiabilite).toBe('ok')
+    const sansTaille = produit({ nom: 'Mystère', conditionnement: 'pièce', prix: 2 })
+    expect(coutLigne({ quantite: 35, unite: 'g' }, sansTaille)).toEqual({ cout: 2, fiabilite: 'approximatif' })
   })
   test('« à votre convenance » ne coûte rien', () => {
     expect(coutLigne({ quantite: null, unite: null }, creme)).toEqual({ cout: 0, fiabilite: 'ok' })
@@ -53,6 +59,32 @@ describe('coutLigne', () => {
   test('un produit sans aucun prix ne peut pas être chiffré', () => {
     expect(coutLigne({ quantite: 100, unite: 'g' }, produit({}))).toBeNull()
     expect(coutLigne({ quantite: 1, unite: 'paquet' }, produit({}))).toBeNull()
+  })
+})
+
+describe('taillePaquet', () => {
+  test('déduite du prix du paquet et du prix au kilo', () => {
+    expect(taillePaquet(creme)).toEqual({ valeur: 0.25, unite: 'kg' })
+    expect(taillePaquet(oeufs)!.valeur).toBeCloseTo(6)
+  })
+  test('lue sur l\'étiquette quand il n\'y a pas de prix au kilo', () => {
+    expect(taillePaquet(produit({ conditionnement: '2 x 250 g', prix: 3 }))).toEqual({ valeur: 0.5, unite: 'kg' })
+    expect(taillePaquet(produit({ conditionnement: '75 cl', prix: 3 }))).toEqual({ valeur: 0.75, unite: 'l' })
+    expect(taillePaquet(produit({ conditionnement: '1,5 l', prix: 3 }))).toEqual({ valeur: 1.5, unite: 'l' })
+    expect(taillePaquet(produit({ conditionnement: '6 pcs', prix: 3 }))).toEqual({ valeur: 6, unite: 'pièce' })
+  })
+  test('inconnue pour un produit vendu au poids ou sans étiquette lisible', () => {
+    expect(taillePaquet(oignon)).toBeNull()
+    expect(taillePaquet(produit({ conditionnement: 'le kg', prix: 3 }))).toBeNull()
+  })
+})
+
+describe('besoinLigne', () => {
+  test('exprime le besoin dans l\'unité où le produit est vendu', () => {
+    expect(besoinLigne({ quantite: 100, unite: 'g' }, creme)).toEqual({ quantite: 0.1, unite: 'kg', fiabilite: 'ok' })
+    expect(besoinLigne({ quantite: 2, unite: 'pièce' }, oeufs)).toEqual({ quantite: 2, unite: 'pièce', fiabilite: 'ok' })
+    expect(besoinLigne({ quantite: 1, unite: null }, concentre)).toEqual({ quantite: 1, unite: 'paquet', fiabilite: 'approximatif' })
+    expect(besoinLigne({ quantite: null, unite: null }, creme)).toEqual({ quantite: 0, unite: 'kg', fiabilite: 'ok' })
   })
 })
 

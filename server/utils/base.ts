@@ -76,7 +76,23 @@ const SCHEMA_V3 = `
   );
 `
 
-const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3]
+/**
+ * Version 4 : tes corrections. Le prix corrigé remplace le prix lu (au kilo, au
+ * litre ou à la pièce si le produit en a un, sinon le prix du paquet), et le
+ * poids corrigé remplace le poids supposé d'une pièce.
+ */
+const SCHEMA_V4 = `
+  create table corrections (
+    magasin       text not null,
+    produit_id    text not null,
+    prix_corrige  real,
+    poids_piece_g real,
+    corrige_le    text not null,
+    primary key (magasin, produit_id)
+  );
+`
+
+const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]
 
 /** Ouvre la base (« :memory: » pour les tests) et l'amène à la dernière version. */
 export function ouvrirBase(chemin: string): Base {
@@ -257,20 +273,92 @@ export interface Produit {
   prixDeBase: number | null
   uniteDeBase: string | null
   poidsPieceG: number | null
+  rayon: string | null
+  /** Vrai si le prix affiché est celui que tu as corrigé, et non celui lu ou estimé. */
+  prixCorrige: boolean
 }
 
-function versProduit(l: any): Produit {
+export const MAGASINS = ['colruyt', 'aldi'] as const
+export type Magasin = typeof MAGASINS[number]
+const CLE_MAGASIN = 'semaine.magasin'
+
+/** Le magasin où tu fais tes courses cette semaine (Colruyt par défaut). */
+export function lireMagasinChoisi(base: Base): Magasin {
+  const valeur = lireReglage(base, CLE_MAGASIN)
+  return MAGASINS.find((m) => m === valeur) ?? 'colruyt'
+}
+
+export function ecrireMagasinChoisi(base: Base, magasin: Magasin): void {
+  ecrireReglage(base, CLE_MAGASIN, magasin)
+}
+
+/** Colonnes d'un produit et de sa correction éventuelle, à lire avec « produits p left join corrections c ». */
+const COLONNES_PRODUIT = `
+  p.magasin, p.id, p.nom, p.marque, p.conditionnement, p.prix, p.prix_base, p.unite_base, p.rayon,
+  p.poids_piece_g, c.prix_corrige, c.poids_piece_g as poids_corrige
+`
+const JOINTURE_CORRECTIONS = 'left join corrections c on c.magasin = p.magasin and c.produit_id = p.id'
+
+/**
+ * Transforme une ligne de la base en produit, en appliquant tes corrections.
+ * Un prix corrigé ne s'applique pas aux produits du magasin choisi lui-même :
+ * si tu fais tes courses chez Aldi, ses prix lus sont les vrais.
+ */
+function versProduit(l: any, magasinChoisi: string): Produit {
+  let prix: number | null = l.prix
+  let prixDeBase: number | null = l.prix_base
+  const corriger = l.prix_corrige != null && l.magasin !== magasinChoisi
+  if (corriger) {
+    if (l.prix_base != null && l.unite_base) {
+      // Le paquet suit la même proportion que le prix au kilo, au litre ou à la pièce.
+      prix = l.prix != null && l.prix_base > 0 ? Math.round(l.prix * l.prix_corrige / l.prix_base * 100) / 100 : l.prix
+      prixDeBase = l.prix_corrige
+    } else {
+      prix = l.prix_corrige
+    }
+  }
   return {
     magasin: l.magasin, id: l.id, nom: l.nom, marque: l.marque, conditionnement: l.conditionnement,
-    prix: l.prix, prixDeBase: l.prix_base, uniteDeBase: l.unite_base, poidsPieceG: l.poids_piece_g,
+    prix, prixDeBase, uniteDeBase: l.unite_base, poidsPieceG: l.poids_corrige ?? l.poids_piece_g,
+    rayon: l.rayon ?? null, prixCorrige: corriger,
   }
 }
 
 /** Les produits utilisables pour estimer un coût : ceux qui ont un prix. */
 export function listerProduitsAvecPrix(base: Base): Produit[] {
-  return (base.prepare(
-    'select * from produits where prix is not null or prix_base is not null order by magasin, nom',
-  ).all() as any[]).map(versProduit)
+  const magasin = lireMagasinChoisi(base)
+  return (base.prepare(`
+    select ${COLONNES_PRODUIT} from produits p ${JOINTURE_CORRECTIONS}
+    where p.prix is not null or p.prix_base is not null or c.prix_corrige is not null
+    order by p.magasin, p.nom
+  `).all() as any[]).map((l) => versProduit(l, magasin))
+}
+
+/**
+ * Corrige le prix et/ou le poids d'une pièce d'un produit. Une valeur absente
+ * (undefined) laisse la correction précédente ; null l'efface. Rend faux si le
+ * produit n'existe pas.
+ */
+export function corrigerProduit(
+  base: Base, magasin: string, produitId: string,
+  valeurs: { prix?: number | null, poidsPieceG?: number | null }, maintenant: Date,
+): boolean {
+  if (!base.prepare('select 1 from produits where magasin = ? and id = ?').get(magasin, produitId)) return false
+  const actuelle = base.prepare(
+    'select prix_corrige, poids_piece_g from corrections where magasin = ? and produit_id = ?',
+  ).get(magasin, produitId) as { prix_corrige: number | null, poids_piece_g: number | null } | undefined
+  const prix = valeurs.prix === undefined ? actuelle?.prix_corrige ?? null : valeurs.prix
+  const poids = valeurs.poidsPieceG === undefined ? actuelle?.poids_piece_g ?? null : valeurs.poidsPieceG
+  if (prix === null && poids === null) {
+    base.prepare('delete from corrections where magasin = ? and produit_id = ?').run(magasin, produitId)
+    return true
+  }
+  base.prepare(`
+    insert into corrections (magasin, produit_id, prix_corrige, poids_piece_g, corrige_le) values (?, ?, ?, ?, ?)
+    on conflict(magasin, produit_id) do update set
+      prix_corrige = excluded.prix_corrige, poids_piece_g = excluded.poids_piece_g, corrige_le = excluded.corrige_le
+  `).run(magasin, produitId, prix, poids, maintenant.toISOString())
+  return true
 }
 
 export interface ProduitEstime {
@@ -318,12 +406,14 @@ export interface IngredientDistinct {
 
 /** Chaque ingrédient différent des recettes, avec son nombre d'utilisations, son produit s'il est relié, et s'il est au placard. */
 export function listerIngredientsDistincts(base: Base): IngredientDistinct[] {
+  const magasin = lireMagasinChoisi(base)
   const lignes = base.prepare(`
-    select i.nom as ingredient, count(*) as utilisations, pl.ingredient is not null as au_placard, p.*
+    select i.nom as ingredient, count(*) as utilisations, pl.ingredient is not null as au_placard, ${COLONNES_PRODUIT}
     from ingredients i
     left join placard pl on pl.ingredient = i.nom
     left join liens l on l.ingredient = i.nom
     left join produits p on p.magasin = l.magasin and p.id = l.produit_id
+    ${JOINTURE_CORRECTIONS}
     group by i.nom
     order by utilisations desc, i.nom
   `).all() as any[]
@@ -331,7 +421,7 @@ export function listerIngredientsDistincts(base: Base): IngredientDistinct[] {
     nom: l.ingredient,
     utilisations: l.utilisations,
     auPlacard: Boolean(l.au_placard),
-    lien: l.id ? versProduit(l) : null,
+    lien: l.id ? versProduit(l, magasin) : null,
   }))
 }
 
