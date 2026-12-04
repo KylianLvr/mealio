@@ -1,10 +1,15 @@
 // Les photos des recettes, des ingrédients et des étapes, servies par le service
 // d'images de HelloFresh à la largeur voulue (une photo de 640 px pèse environ 50 Ko).
+// Les photos Jow et Marmiton sont des adresses complètes, gardées telles quelles.
 export function photo(lienOuChemin: string | null | undefined, largeur = 640): string | null {
   if (!lienOuChemin) return null
+  if (/^https?:\/\/(static\.jow\.fr|assets\.afcdn\.com)\//.test(lienOuChemin)) return lienOuChemin
   const chemin = lienOuChemin.startsWith('/') ? lienOuChemin : /\/image\/.+$/.exec(lienOuChemin)?.[0]
   return chemin ? `https://img.hellofresh.com/f_auto,fl_lossy,q_auto,w_${largeur}/hellofresh_s3${chemin}` : lienOuChemin
 }
+
+/** Le nom affiché du site d'où vient une recette. */
+export const SITES: Record<string, string> = { hellofresh: 'HelloFresh', jow: 'Jow', marmiton: 'Marmiton' }
 
 export const euros = (montant: number) => `${montant.toFixed(2).replace('.', ',')} €`
 

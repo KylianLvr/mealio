@@ -26,8 +26,14 @@ export default defineEventHandler((event) => {
     const r = recettes.get(id)
     return r && {
       id: r.id, nom: r.nom, sousTitre: r.sousTitre, image: r.image, minutes: r.minutes, type: r.type,
-      etiquettes: r.etiquettes, cout: r.cout.total, complete: candidats.find((c) => c.id === id)?.complete ?? false,
+      etiquettes: r.etiquettes, source: r.source, cout: r.cout.total, complete: candidats.find((c) => c.id === id)?.complete ?? false,
     }
+  }
+  // Une recette Jow ou Marmiton dont un ingrédient est introuvable n'est pas proposée :
+  // elle paraîtrait moins chère qu'elle n'est, et c'est justement ce qu'on veut éviter.
+  const proposable = (id: string) => {
+    const r = recettes.get(id)
+    return !!r && (r.source === 'hellofresh' || (candidats.find((c) => c.id === id)?.complete ?? false))
   }
   return {
     reglages: etat.reglages,
@@ -42,7 +48,7 @@ export default defineEventHandler((event) => {
     semaineCourante: courante,
     semaineAffichee: affichee,
     propositions: classement.propositions
-      .filter((p) => !dansLaSemaine || dansLaSemaine.has(p.id))
+      .filter((p) => (!dansLaSemaine || dansLaSemaine.has(p.id)) && (proposable(p.id) || etat.menu.includes(p.id)))
       .map((p) => ({
         ...carte(p.id)!, coutAjout: p.coutAjout, partages: p.partages, dansLeBudget: p.dansLeBudget,
         restesUtilises: p.restesUtilises, variationRestes: p.variationRestes,

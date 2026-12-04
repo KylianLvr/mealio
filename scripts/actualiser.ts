@@ -37,7 +37,7 @@ console.log(`[${debut.toISOString()}] Mise à jour de Mealio…`)
 try {
   const recettes = await actualiserReserve(base, outils)
   semerPlacard(base, PLACARD_DE_DEPART, new Date())
-  console.log(`Menu ${recettes.semaine} : ${recettes.nouvelles} nouvelles recettes, ${recettes.fichesLues} fiches lues, ${recettes.fichesEnEchec} en échec.`)
+  console.log(`Menu ${recettes.semaine} : ${recettes.nouvelles} nouvelles recettes, ${recettes.fichesLues} fiches lues, ${recettes.fichesEnEchec} en échec, ${recettes.autresSites.jow} recettes Jow et ${recettes.autresSites.marmiton} Marmiton ajoutées.`)
   if (familleDe(lireMagasinChoisi(base)) === 'aldi') {
     const prix = await actualiserCatalogue(base, outils)
     console.log(`Prix Aldi : ${prix.avecPrix} produits avec prix, ${prix.rayonsEnEchec} rayons en échec.`)
@@ -46,8 +46,9 @@ try {
     console.log('Magasin Delhaize : prix non mis à jour par la tâche planifiée.')
     void actualiserCatalogueDelhaize
   }
-  notifier('Mealio', recettes.nouvelles
-    ? `${recettes.nouvelles} nouvelles recettes HelloFresh t'attendent pour la semaine.`
+  const ajoutees = recettes.nouvelles + recettes.autresSites.jow + recettes.autresSites.marmiton
+  notifier('Mealio', ajoutees
+    ? `${ajoutees} nouvelles recettes (HelloFresh, Jow, Marmiton) t'attendent pour la semaine.`
     : 'Recettes et prix à jour pour la semaine.')
 } catch (erreur) {
   const message = erreur instanceof Error ? erreur.message : String(erreur)

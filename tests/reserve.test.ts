@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  enregistrerMenu, lireIngredients, listerRecettes, ouvrirBase, recettesSansIngredients,
+  enregistrerMenu, lireIngredients, listerRecettes, ouvrirBase, recettesDeLaSemaine, recettesSansIngredients,
 } from '../server/utils/base'
 import type { Menu, RecetteMenu } from '../server/utils/hellofresh'
 import {
-  ADRESSE_MENU, actualiserReserve, adresseFiche, debutDeSemaine, doitActualiser, lireDerniereActualisation, type Outils,
+  ADRESSE_JOW, ADRESSE_MENU, actualiserReserve, adresseMarmiton, ajouterAutresSites, adresseFiche, debutDeSemaine, doitActualiser, lireDerniereActualisation, type Outils,
 } from '../server/utils/reserve'
 
 function recette(id: string, minutes = 25): RecetteMenu {
@@ -99,8 +99,8 @@ describe('actualiserReserve', () => {
 
     const bilan = await actualiserReserve(base, outils, 1500)
 
-    expect(bilan).toEqual({ semaine: '2026-W50', nouvelles: 2, fichesLues: 2, fichesEnEchec: 0 })
-    expect(demandes).toHaveLength(3)
+    expect(bilan).toEqual({ semaine: '2026-W50', nouvelles: 2, fichesLues: 2, fichesEnEchec: 0, autresSites: { jow: 0, marmiton: 0 } })
+    expect(demandes.filter((d) => d.includes('hf.test') || d === ADRESSE_MENU)).toHaveLength(3)
     expect(pauses).toEqual([1500])
     expect(listerRecettes(base).map((r) => [r.id, r.nbIngredients, r.portions])).toEqual([['a', 2, 2], ['b', 1, 2]])
     expect(listerRecettes(base, 'rapide').map((r) => r.id)).toEqual(['a'])
@@ -125,8 +125,8 @@ describe('actualiserReserve', () => {
     pages['https://hf.test/recipes/b?locale=fr-BE'] = pageFiche(['1 cs Huile'])
     const { outils, demandes } = fauxOutils(pages)
     const second = await actualiserReserve(base, outils, 0)
-    expect(second).toEqual({ semaine: '2026-W50', nouvelles: 0, fichesLues: 1, fichesEnEchec: 0 })
-    expect(demandes).toEqual([ADRESSE_MENU, 'https://hf.test/recipes/b?locale=fr-BE'])
+    expect(second).toEqual({ semaine: '2026-W50', nouvelles: 0, fichesLues: 1, fichesEnEchec: 0, autresSites: { jow: 0, marmiton: 0 } })
+    expect(demandes.filter((d) => d.includes('hf.test') || d === ADRESSE_MENU)).toEqual([ADRESSE_MENU, 'https://hf.test/recipes/b?locale=fr-BE'])
     expect(listerRecettes(base)).toHaveLength(2)
   })
 
@@ -159,5 +159,43 @@ describe('semaines des recettes', () => {
     expect(listerSemaines(base)).toEqual([{ semaine: '2026-W51', nombre: 2 }, { semaine: '2026-W50', nombre: 2 }])
     expect([...recettesDeLaSemaine(base, '2026-W50')].sort()).toEqual(['a', 'b'])
     expect([...recettesDeLaSemaine(base, '2026-W51')].sort()).toEqual(['b', 'c'])
+  })
+})
+
+describe('ajouterAutresSites : Jow et Marmiton', () => {
+  const recetteWeb = (nom: string, categorie: string, minutes = 20) => `<script type="application/ld+json">${JSON.stringify({
+    '@type': 'Recipe', name: nom, recipeCategory: categorie, totalTime: `PT${minutes}M`, recipeYield: '2',
+    image: 'https://img.test/x.jpg', aggregateRating: { ratingValue: 4.6, reviewCount: 120 },
+    recipeIngredient: ['200 g de riz', '2 filets de poulet', '1 oignon'], recipeInstructions: [{ '@type': 'HowToStep', text: 'Cuire.' }],
+  })}</script>`
+  const listeMarmiton = '<a href="/recettes/recette_poulet-riz_11.aspx"></a><a href="/recettes/recette_tarte_12.aspx"></a>'
+  const pages: Record<string, string> = {
+    [ADRESSE_JOW]: '<loc>https://jow.fr/recipes/poulet-curry-a1</loc><loc>https://jow.fr/recipes/gateau-b2</loc><loc>https://jow.fr/recipes/rago-c3</loc>',
+    'https://jow.fr/recipes/poulet-curry-a1': recetteWeb('Poulet curry', 'Protéines Animales + Féculent'),
+    'https://jow.fr/recipes/gateau-b2': recetteWeb('Gâteau', 'Gâteau'),
+    'https://jow.fr/recipes/rago-c3': recetteWeb('Ragoût', 'Mijoté', 120),
+    'https://www.marmiton.org/recettes/recette_poulet-riz_11.aspx': recetteWeb('Poulet riz : la meilleure recette', 'Plat principal'),
+    'https://www.marmiton.org/recettes/recette_tarte_12.aspx': recetteWeb('Tarte', 'Dessert'),
+  }
+  for (let page = 1; page <= 30; page++) pages[adresseMarmiton(page)] = listeMarmiton
+
+  test('ajoute les plats qui conviennent à la semaine et retient ceux écartés', async () => {
+    const base = ouvrirBase(':memory:')
+    const { outils, demandes } = fauxOutils(pages)
+    const ajoutees = await ajouterAutresSites(base, '2026-W50', outils, 0)
+    expect(ajoutees).toEqual({ jow: 1, marmiton: 1 })
+    expect([...recettesDeLaSemaine(base, '2026-W50')].sort()).toEqual(['jow:poulet-curry-a1', 'marmiton:11'])
+    const marmiton = listerRecettes(base).find((r) => r.id === 'marmiton:11')!
+    expect(marmiton).toMatchObject({ nom: 'Poulet riz', source: 'marmiton', note: 4.6, avis: 120, nbIngredients: 3, portions: 2 })
+
+    // La semaine suivante : les pages écartées ou déjà connues ne sont pas relues.
+    demandes.length = 0
+    expect(await ajouterAutresSites(base, '2026-W51', outils, 0)).toEqual({ jow: 0, marmiton: 0 })
+    expect(demandes.filter((d) => d.includes('/recipes/') || d.includes('recette_'))).toEqual([])
+  })
+
+  test('un site qui ne répond pas ne bloque rien', async () => {
+    const base = ouvrirBase(':memory:')
+    expect(await ajouterAutresSites(base, '2026-W50', fauxOutils({}).outils, 0)).toEqual({ jow: 0, marmiton: 0 })
   })
 })

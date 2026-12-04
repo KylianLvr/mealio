@@ -109,10 +109,19 @@ export function seContredisent(ingredient: string[], produit: string[]): boolean
   return p1 !== undefined && p2 !== undefined && !produit.includes(p1) && !ingredient.includes(p2)
 }
 
+/** « Salami sans ail » n'est pas de l'ail : le produit exclut ce que l'ingrédient demande. */
+export function exclut(nomProduit: string, ingredient: string[]): boolean {
+  for (const m of nomProduit.matchAll(/\bsans\s+([^\s,]+)/gi)) {
+    if (motsCles(m[1]!).some((mot) => ingredient.includes(mot))) return true
+  }
+  return false
+}
+
 export function proposer(ingredient: string, index: ProduitIndexe[], maximum = 3): Proposition[] {
   const mots = motsCles(nomACHercher(ingredient))
   const prixDe = (p: Produit) => p.prixDeBase ?? p.prix ?? Number.POSITIVE_INFINITY
   return index
+    .filter(({ produit }) => !exclut(produit.nom, mots))
     .map(({ produit, mots: motsProduit }) => ({ produit, note: Math.round(noter(mots, motsProduit) * 100) / 100 }))
     .filter((proposition) => proposition.note >= NOTE_MINIMALE)
     .sort((a, b) => b.note - a.note || prixDe(a.produit) - prixDe(b.produit) || a.produit.nom.localeCompare(b.produit.nom))

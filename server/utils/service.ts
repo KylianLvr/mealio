@@ -102,7 +102,7 @@ export function lancerActualisation(forcer: boolean) {
   const travail = async () => {
     if (recettesDues) {
       const bilan = await actualiserReserve(laBase(), outilsPour('recettes'))
-      avancement.nouvelles = bilan.nouvelles
+      avancement.nouvelles = bilan.nouvelles + bilan.autresSites.jow + bilan.autresSites.marmiton
       semerPlacard(laBase(), PLACARD_DE_DEPART, new Date())
     }
     if (prixDus && delhaize) {

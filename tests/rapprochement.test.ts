@@ -220,7 +220,7 @@ describe('versions de la base', () => {
 
       const base = ouvrirBase(chemin)
       expect(listerProduitsAvecPrix(base)).toMatchObject([{ nom: 'Crème', prix: 1.5, poidsPieceG: null }])
-      expect((base.prepare('pragma user_version').get() as any).user_version).toBe(9)
+      expect((base.prepare('pragma user_version').get() as any).user_version).toBe(10)
       expect(base.prepare('select count(*) as n from placard').get()).toEqual({ n: 0 })
       base.close()
 
@@ -229,5 +229,13 @@ describe('versions de la base', () => {
     } finally {
       rmSync(dossier, { recursive: true, force: true })
     }
+  })
+})
+
+describe('produit « sans … »', () => {
+  test('« Salami sans ail » n\'est pas proposé pour de l\'ail', () => {
+    const { exclut, motsCles } = require('../server/utils/rapprochement')
+    expect(exclut('Salami sans ail', motsCles('Ail en poudre'))).toBe(true)
+    expect(exclut('Pâtes sans gluten', motsCles('Pâtes'))).toBe(false)
   })
 })

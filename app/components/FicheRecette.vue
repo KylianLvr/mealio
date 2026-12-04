@@ -8,6 +8,7 @@ interface Ligne {
 }
 interface Fiche {
   id: string, nom: string, sousTitre: string | null, image: string | null, minutes: number | null,
+  source: string, note: number | null, avis: number | null
   personnes: number, total: number, manquants: number, lignes: Ligne[]
   details: {
     etapes?: { numero: number, consignes: string[], photos: string[] }[]
@@ -26,7 +27,7 @@ const fiche = ref<Fiche | null>(null)
 const erreur = ref(false)
 watch(() => [props.id, props.personnes], async () => {
   try {
-    fiche.value = await $fetch<Fiche>(`/api/recettes/${props.id}`, { query: { personnes: props.personnes } })
+    fiche.value = await $fetch<Fiche>(`/api/recettes/${encodeURIComponent(props.id)}`, { query: { personnes: props.personnes } })
   } catch {
     erreur.value = true
   }
@@ -66,6 +67,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', surEchap))
             <div v-if="valeur('Calories')"><small>Calories</small><b>🔥 {{ Math.round(valeur('Calories')!.valeur) }} kcal</b></div>
             <div v-if="valeur('Protéines')"><small>Protéines</small><b>💪 {{ valeur('Protéines')!.valeur }} g</b></div>
             <div v-if="details.difficulte"><small>Difficulté</small><b>{{ DIFFICULTES[details.difficulte] ?? '' }}</b></div>
+            <div v-if="fiche.source !== 'hellofresh'"><small>Recette {{ SITES[fiche.source] ?? fiche.source }}</small><b>{{ fiche.note ? `★ ${String(fiche.note).replace('.', ',')}` : '—' }}<small v-if="fiche.avis"> ({{ fiche.avis }} avis)</small></b></div>
             <div class="prix"><small>Prix estimé</small><b>≈ {{ euros(fiche.total) }}</b></div>
           </div>
 

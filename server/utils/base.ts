@@ -6,6 +6,7 @@ import type { ProduitMagasin } from './aldi'
 import type { UniteBesoin } from './cout'
 import { semainesDeConservation } from './garde-manger'
 import type { DetailsRecette, FicheRecette, Menu, TypeRecette } from './hellofresh'
+import type { RecetteWeb } from './recettes-web'
 
 export type Base = DatabaseSync
 
@@ -157,7 +158,17 @@ const SCHEMA_V9 = `
   );
 `
 
-const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9]
+/**
+ * Version 10 : d'où vient la recette (HelloFresh, Jow, Marmiton), et sa note
+ * sur ce site (sur 5) avec le nombre d'avis.
+ */
+const SCHEMA_V10 = `
+  alter table recettes add column source text not null default 'hellofresh';
+  alter table recettes add column note real;
+  alter table recettes add column avis integer;
+`
+
+const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10]
 
 /** Ouvre la base (« :memory: » pour les tests) et l'amène à la dernière version. */
 export function ouvrirBase(chemin: string): Base {
@@ -226,7 +237,7 @@ export function recettesDeLaSemaine(base: Base, semaine: string): Set<string> {
 
 /** Les recettes dont la fiche n'a pas encore été lue, ou lue avant qu'on en garde le contenu complet. */
 export function recettesSansIngredients(base: Base): { id: string, url: string }[] {
-  return base.prepare('select id, url from recettes where ingredients_lus_le is null or details is null order by nom').all() as any
+  return base.prepare("select id, url from recettes where source = 'hellofresh' and (ingredients_lus_le is null or details is null) order by nom").all() as any
 }
 
 /** Le contenu complet d'une fiche, s'il a été lu. */
@@ -261,6 +272,40 @@ export function enregistrerFiche(base: Base, recetteId: string, fiche: FicheRece
   }
 }
 
+/**
+ * Ajoute une recette d'un autre site (Jow, Marmiton) avec ses ingrédients et sa
+ * fiche, et la range dans la semaine donnée. Rend vrai si elle est nouvelle.
+ */
+export function enregistrerRecetteWeb(base: Base, r: RecetteWeb, semaine: string | null, maintenant: Date): boolean {
+  const nouvelle = !base.prepare('select 1 from recettes where id = ?').get(r.id)
+  base.exec('begin')
+  try {
+    base.prepare(`
+      insert into recettes (id, nom, sous_titre, url, image, minutes, difficulte, type, etiquettes, premiere_semaine, derniere_semaine, source, note, avis)
+      values (?, ?, ?, ?, ?, ?, null, ?, ?, ?, ?, ?, ?, ?)
+      on conflict(id) do update set
+        nom = excluded.nom, sous_titre = excluded.sous_titre, url = excluded.url, image = excluded.image,
+        minutes = excluded.minutes, type = excluded.type, etiquettes = excluded.etiquettes,
+        derniere_semaine = coalesce(excluded.derniere_semaine, recettes.derniere_semaine),
+        note = excluded.note, avis = excluded.avis
+    `).run(r.id, r.nom, r.sousTitre, r.url, r.image, r.minutes, r.type, JSON.stringify(r.etiquettes),
+      semaine, semaine, r.source, r.note, r.avis)
+    if (semaine) base.prepare('insert or ignore into semaines_recettes (semaine, recette_id) values (?, ?)').run(semaine, r.id)
+    base.exec('commit')
+  } catch (erreur) {
+    base.exec('rollback')
+    throw erreur
+  }
+  enregistrerFiche(base, r.id, { portions: r.portions, ingredients: r.ingredients, details: r.details }, maintenant)
+  return nouvelle
+}
+
+/** Les identifiants déjà connus d'une source (pour ne pas relire deux fois la même page). */
+export function recettesConnues(base: Base, source: string): Set<string> {
+  const lignes = base.prepare('select id from recettes where source = ?').all(source) as { id: string }[]
+  return new Set(lignes.map((l) => l.id))
+}
+
 export interface RecetteReserve {
   id: string
   nom: string
@@ -275,6 +320,11 @@ export interface RecetteReserve {
   premiereSemaine: string | null
   derniereSemaine: string | null
   nbIngredients: number
+  /** Le site d'origine : 'hellofresh', 'jow' ou 'marmiton'. */
+  source: string
+  /** Note sur le site d'origine (sur 5) et nombre d'avis, quand le site en donne. */
+  note: number | null
+  avis: number | null
 }
 
 /** Les recettes utilisables (ingrédients connus), les plus récentes d'abord. */
@@ -299,6 +349,9 @@ export function listerRecettes(base: Base, type?: TypeRecette): RecetteReserve[]
     premiereSemaine: l.premiere_semaine,
     derniereSemaine: l.derniere_semaine,
     nbIngredients: l.nb_ingredients,
+    source: l.source,
+    note: l.note,
+    avis: l.avis,
   }))
 }
 

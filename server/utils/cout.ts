@@ -90,11 +90,23 @@ export function besoinLigne(ligne: Quantite, produit: Produit): Besoin | null {
 
   // La recette compte des unités : pièces, sachets, tranches, ou rien (« 1 Concentré de tomate »).
   if (aUnPrixDeBase && uniteDeBase === 'pièce') return { quantite: ligne.quantite, unite: 'pièce', fiabilite: 'ok' }
+  // « 5 Gyozas » et un paquet « Gyozas, 5 pcs » : on compte les pièces du paquet.
+  const piecesParPaquet = (unite === '' || unite === 'pièce') && prix !== null
+    ? Number(/(\d+)\s*(?:pcs|pce|pièces)\b/i.exec(`${produit.nom} ${produit.conditionnement ?? ''}`)?.[1] ?? 0)
+    : 0
+  if (piecesParPaquet > 1) return { quantite: ligne.quantite / piecesParPaquet, unite: 'paquet', fiabilite: 'approximatif' }
   if (auPoidsOuVolume) {
-    const poids = produit.poidsPieceG ?? POIDS_SUPPOSE_G[unite]
+    // Sans unité (« 1 cuisse de poulet ») : une pièce de poids moyen.
+    const poids = produit.poidsPieceG ?? POIDS_SUPPOSE_G[unite || 'pièce']
     if (poids) {
       return { quantite: ligne.quantite * poids / 1000, unite: uniteDeBase as UniteDeBase, fiabilite: produit.poidsPieceG ? 'ok' : 'approximatif' }
     }
+  }
+  // Vendu au paquet dont on connaît le poids : « 8 boulettes » ne font pas 8 barquettes.
+  const taille = prix !== null ? taillePaquet(produit) : null
+  const poidsSuppose = unite ? POIDS_SUPPOSE_G[unite] : undefined
+  if (taille && taille.unite === 'kg' && taille.valeur > 0 && poidsSuppose) {
+    return { quantite: ligne.quantite * poidsSuppose / 1000 / taille.valeur, unite: 'paquet', fiabilite: 'approximatif' }
   }
   return prix !== null ? { quantite: ligne.quantite, unite: 'paquet', fiabilite: 'approximatif' } : null
 }
