@@ -17,11 +17,13 @@ Plan validé le 4 décembre 2026.
 | Sujet | Décision |
 |---|---|
 | Usage | Une seule personne, sur le Mac, sans compte |
-| Recettes | Recherche automatique sur Marmiton et HelloFresh, pas d'import par lien |
-| Réserve | Actualisée chaque semaine à partir de HelloFresh |
+| Recettes | HelloFresh uniquement (menu de la semaine), pas d'import par lien. Marmiton retiré du plan |
+| Réserve | Actualisée une fois par semaine, à la première ouverture du site de la semaine. Les recettes des semaines précédentes sont gardées |
+| Types | Rapide (20 min max), classique (25 à 35 min), longue (40 min et plus), d'après le temps total HelloFresh |
 | Filtre | Une recette n'est proposée que si ses ingrédients existent dans le magasin choisi |
+| Ingrédient introuvable | Le site propose un produit remplaçant proche, validé une fois, plutôt que d'écarter la recette |
 | Magasins | Colruyt d'abord, puis Delhaize, puis Aldi |
-| Prix Colruyt | Estimés, corrigés à la main ; le vrai total se lit dans le panier Colruyt |
+| Prix Colruyt | Estimés à partir des prix Aldi, corrigés à la main ; le vrai total se lit dans le panier Colruyt |
 | Budget | Le site compose seul le menu sous le budget réglé avant |
 | En plus | Placard, anti-gaspillage (recettes qui partagent des ingrédients) |
 | Écran | Maquette B : tableau de bord sombre, tout sur un écran (`docs/maquettes/`) |
@@ -40,14 +42,22 @@ Plan validé le 4 décembre 2026.
 - [x] 1. Essais de faisabilité
 - [x] 2. Maquette de l'écran principal
 - [x] 3. `.gitignore` et initialisation du projet
-- [ ] 4. Réserve de recettes : lecture de Marmiton et HelloFresh, classement par type
-- [ ] 5. Ingrédients : nettoyage des lignes (« 250 g de lardons »), lien vers un produit, prix estimé corrigeable
+- [x] 4. Réserve de recettes : lecture du menu HelloFresh, classement par type, actualisation hebdomadaire
+- [ ] 5. Prix : lecture des prix Aldi, lien ingrédient → produit, prix estimé corrigeable
 - [ ] 6. Composition du menu sous budget, avec placard et anti-gaspillage
 - [ ] 7. Liste de courses et export pour l'IA acheteuse
 - [ ] 8. Delhaize (essai de lecture des prix d'abord), puis Aldi
 
+## Comment ça marche (étape 4)
+
+- `server/utils/hellofresh.ts` : lit une page HelloFresh et en sort des données propres (aucun appel réseau).
+- `server/utils/base.ts` : la base SQLite (`data/mealio.db`, hors git) et ses tables.
+- `server/utils/reserve.ts` : décide quand actualiser et enchaîne menu puis fiches de recettes.
+- `server/utils/service.ts` : branche tout ça sur le site.
+- `tests/` : tests de la logique, lancés avec `bun test`.
+
+Lancer le site : `bun run dev`, puis ouvrir http://localhost:3000.
+
 ## Questions encore ouvertes
 
-- D'où viennent les prix estimés de départ pour Colruyt (saisie au fil de l'eau, prix Aldi comme base, estimation par IA) ?
-- Marmiton reste-t-il en complément de HelloFresh, ou HelloFresh devient-il la seule source ?
-- Comment l'actualisation hebdomadaire se déclenche-t-elle (à l'ouverture du site ou par une tâche planifiée) ?
+- Aucune pour l'instant.
