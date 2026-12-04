@@ -1,12 +1,20 @@
-// Le choix des recettes : ta sélection, son total, et toutes les autres recettes
-// classées selon ce qu'elles ajouteraient au total (budget restant, anti-gaspillage).
+// Le choix des recettes : ta sélection, son total, et les recettes d'une semaine
+// (la semaine en cours par défaut, « ?semaine=2026-W49 » pour une semaine
+// précédente) classées selon ce qu'elles ajouteraient au total.
+import { listerSemaines, recettesDeLaSemaine } from '../utils/base'
 import { listerRecettesChiffrees, preparerChoix } from '../utils/chiffrage'
 import { classerCandidats } from '../utils/choix'
 import { lireCandidats, lireSemaine } from '../utils/semaine'
+import { lireDerniereActualisation } from '../utils/reserve'
 import { laBase } from '../utils/service'
 
-export default defineEventHandler(() => {
+export default defineEventHandler((event) => {
   const base = laBase()
+  const semaines = listerSemaines(base)
+  const courante = lireDerniereActualisation(base).semaine ?? semaines[0]?.semaine ?? null
+  const demandee = String(getQuery(event).semaine ?? '')
+  const affichee = semaines.some((s) => s.semaine === demandee) ? demandee : courante
+  const dansLaSemaine = affichee ? recettesDeLaSemaine(base, affichee) : null
   const etat = lireSemaine(base)
   const { personnes, budget } = etat.reglages
   const choisir = preparerChoix(base)
@@ -27,7 +35,11 @@ export default defineEventHandler(() => {
     total: classement.total,
     reste: classement.reste,
     selection: etat.menu.map(carte).filter(Boolean),
+    semaines,
+    semaineCourante: courante,
+    semaineAffichee: affichee,
     propositions: classement.propositions
+      .filter((p) => !dansLaSemaine || dansLaSemaine.has(p.id))
       .map((p) => ({ ...carte(p.id)!, coutAjout: p.coutAjout, partages: p.partages, dansLeBudget: p.dansLeBudget }))
       .filter((p) => p.id),
   }

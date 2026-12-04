@@ -46,9 +46,11 @@ function fauxOutils(pages: Record<string, string>, maintenant = new Date('2026-1
 describe('doitActualiser', () => {
   const vendredi = new Date('2026-12-04T10:00:00')
   test('la semaine commence le lundi à minuit', () => {
-    expect(debutDeSemaine(vendredi)).toEqual(new Date('2026-11-30T00:00:00'))
-    expect(debutDeSemaine(new Date('2026-12-06T23:59:00'))).toEqual(new Date('2026-11-30T00:00:00'))
-    expect(debutDeSemaine(new Date('2026-12-07T00:00:00'))).toEqual(new Date('2026-12-07T00:00:00'))
+    // La semaine Mealio commence le dimanche à 18 h (heure de la mise à jour automatique).
+    expect(debutDeSemaine(vendredi)).toEqual(new Date('2026-11-29T18:00:00'))
+    expect(debutDeSemaine(new Date('2026-12-06T17:59:00'))).toEqual(new Date('2026-11-29T18:00:00'))
+    expect(debutDeSemaine(new Date('2026-12-06T18:00:00'))).toEqual(new Date('2026-12-06T18:00:00'))
+    expect(debutDeSemaine(new Date('2026-12-07T09:00:00'))).toEqual(new Date('2026-12-06T18:00:00'))
   })
   test('oui si jamais actualisée ou date illisible', () => {
     expect(doitActualiser(null, vendredi)).toBe(true)
@@ -56,9 +58,11 @@ describe('doitActualiser', () => {
   })
   test('non si déjà actualisée cette semaine', () => {
     expect(doitActualiser(new Date('2026-11-30T08:00:00').toISOString(), vendredi)).toBe(false)
+    // Mise à jour du dimanche soir : rien à refaire le lundi.
+    expect(doitActualiser(new Date('2026-12-06T20:00:00').toISOString(), new Date('2026-12-07T09:00:00'))).toBe(false)
   })
   test('oui si la dernière actualisation date de la semaine d\'avant', () => {
-    expect(doitActualiser(new Date('2026-11-29T22:00:00').toISOString(), vendredi)).toBe(true)
+    expect(doitActualiser(new Date('2026-11-29T17:00:00').toISOString(), vendredi)).toBe(true)
   })
 })
 
@@ -142,5 +146,18 @@ describe('actualiserReserve', () => {
     const { outils } = fauxOutils({ [ADRESSE_MENU]: '<html>AntiBot</html>' })
     await expect(actualiserReserve(base, outils, 0)).rejects.toThrow('bloc de données introuvable')
     expect(lireDerniereActualisation(base).derniereActualisation).toBeNull()
+  })
+})
+
+describe('semaines des recettes', () => {
+  test('une recette garde toutes ses semaines, les plus récentes d\'abord', async () => {
+    const { listerSemaines, recettesDeLaSemaine } = await import('../server/utils/base')
+    const base = ouvrirBase(':memory:')
+    enregistrerMenu(base, { semaine: '2026-W50', recettes: [recette('a'), recette('b')] })
+    enregistrerMenu(base, { semaine: '2026-W51', recettes: [recette('b'), recette('c')] })
+    enregistrerMenu(base, { semaine: null, recettes: [recette('d')] })
+    expect(listerSemaines(base)).toEqual([{ semaine: '2026-W51', nombre: 2 }, { semaine: '2026-W50', nombre: 2 }])
+    expect([...recettesDeLaSemaine(base, '2026-W50')].sort()).toEqual(['a', 'b'])
+    expect([...recettesDeLaSemaine(base, '2026-W51')].sort()).toEqual(['b', 'c'])
   })
 })

@@ -19,12 +19,14 @@ export function adresseFiche(url: string): string {
   return adresse.toString()
 }
 
-/** Le lundi à minuit de la semaine qui contient cette date. */
+/** Le début de la semaine Mealio qui contient cette date (le dimanche précédent, 18 h). */
 export function debutDeSemaine(date: Date): Date {
-  const lundi = new Date(date.getFullYear(), date.getMonth(), date.getDate())
-  const joursDepuisLundi = (lundi.getDay() + 6) % 7
-  lundi.setDate(lundi.getDate() - joursDepuisLundi)
-  return lundi
+  // La semaine Mealio commence le dimanche à 18 h : c'est l'heure de la mise à
+  // jour automatique, pour que tout soit prêt pour les courses de la semaine.
+  const dimanche = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 18)
+  dimanche.setDate(dimanche.getDate() - dimanche.getDay())
+  if (dimanche > date) dimanche.setDate(dimanche.getDate() - 7)
+  return dimanche
 }
 
 /** Vrai si la réserve n'a jamais été actualisée, ou pas encore cette semaine. */

@@ -125,7 +125,23 @@ const SCHEMA_V7 = `
   );
 `
 
-const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7]
+/**
+ * Version 8 : les semaines de chaque recette. Une recette peut revenir d'une
+ * semaine à l'autre ; on garde toutes ses semaines pour les archives.
+ */
+const SCHEMA_V8 = `
+  create table semaines_recettes (
+    semaine    text not null,
+    recette_id text not null references recettes(id) on delete cascade,
+    primary key (semaine, recette_id)
+  );
+  insert or ignore into semaines_recettes (semaine, recette_id)
+    select premiere_semaine, id from recettes where premiere_semaine is not null;
+  insert or ignore into semaines_recettes (semaine, recette_id)
+    select derniere_semaine, id from recettes where derniere_semaine is not null;
+`
+
+const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8]
 
 /** Ouvre la base (« :memory: » pour les tests) et l'amène à la dernière version. */
 export function ouvrirBase(chemin: string): Base {
@@ -161,6 +177,7 @@ export function enregistrerMenu(base: Base, menu: Menu): number {
       minutes = excluded.minutes, difficulte = excluded.difficulte, type = excluded.type,
       etiquettes = excluded.etiquettes, derniere_semaine = excluded.derniere_semaine
   `)
+  const rattacher = base.prepare('insert or ignore into semaines_recettes (semaine, recette_id) values (?, ?)')
   let nouvelles = 0
   base.exec('begin')
   try {
@@ -168,6 +185,7 @@ export function enregistrerMenu(base: Base, menu: Menu): number {
       if (!connue.get(r.id)) nouvelles++
       ajouter.run(r.id, r.nom, r.sousTitre, r.url, r.image, r.minutes, r.difficulte, r.type,
         JSON.stringify(r.etiquettes), menu.semaine, menu.semaine)
+      if (menu.semaine) rattacher.run(menu.semaine, r.id)
     }
     base.exec('commit')
   } catch (erreur) {
@@ -175,6 +193,19 @@ export function enregistrerMenu(base: Base, menu: Menu): number {
     throw erreur
   }
   return nouvelles
+}
+
+/** Les semaines connues, les plus récentes d'abord, avec leur nombre de recettes. */
+export function listerSemaines(base: Base): { semaine: string, nombre: number }[] {
+  return base.prepare(
+    'select semaine, count(*) as nombre from semaines_recettes group by semaine order by semaine desc',
+  ).all() as { semaine: string, nombre: number }[]
+}
+
+/** Les recettes d'une semaine (identifiants). */
+export function recettesDeLaSemaine(base: Base, semaine: string): Set<string> {
+  const lignes = base.prepare('select recette_id from semaines_recettes where semaine = ?').all(semaine) as { recette_id: string }[]
+  return new Set(lignes.map((l) => l.recette_id))
 }
 
 /** Les recettes dont la fiche n'a pas encore été lue, ou lue avant qu'on en garde le contenu complet. */

@@ -10,6 +10,9 @@ interface Carte {
 }
 interface Choix {
   reglages: { budget: number, personnes: number, repas: number, types: TypeRecette[] }
+  semaines: { semaine: string, nombre: number }[]
+  semaineCourante: string | null
+  semaineAffichee: string | null
   total: number, reste: number, selection: { id: string }[], propositions: Carte[]
 }
 
@@ -19,7 +22,20 @@ const FILTRES: { cle: TypeRecette, nom: string }[] = [
   { cle: 'longue', nom: 'Longues' },
 ]
 
-const { data: choix, refresh } = await useFetch<Choix>('/api/choix', { key: 'choix' })
+// La semaine affichée : celle en cours, ou une semaine précédente choisie dans les archives.
+const semaine = ref<string | null>(null)
+const { data: choix, refresh } = await useFetch<Choix>('/api/choix', {
+  key: 'choix',
+  query: computed(() => (semaine.value ? { semaine: semaine.value } : {})),
+})
+const precedentes = computed(() => (choix.value?.semaines ?? []).filter((s) => s.semaine !== choix.value?.semaineCourante))
+const archive = computed(() => Boolean(choix.value?.semaineAffichee && choix.value.semaineAffichee !== choix.value.semaineCourante))
+const archivesOuvertes = ref(false)
+function voirSemaine(s: string | null) {
+  semaine.value = s
+  archivesOuvertes.value = false
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
 watch(useState('mealio-version'), () => refresh())
 
 // Filtre par type : part des types réglés dans ⚙, modifiable ici d'un clic.
@@ -60,10 +76,29 @@ async function ajouterDepuisFiche() {
 
 <template>
   <main>
-    <h1>Choisis tes recettes</h1>
-    <p class="sous-titre">
-      Ajoute celles qui te tentent. Après chaque choix, celles qui réutilisent tes ingrédients et tiennent dans ton budget passent en tête.
-    </p>
+    <div class="titre-semaine">
+      <div>
+        <h1>{{ archive ? 'Recettes d\'une semaine précédente' : 'Les recettes de la semaine' }}</h1>
+        <p class="sous-titre">
+          <template v-if="choix?.semaineAffichee">Menu HelloFresh {{ libelleSemaine(choix.semaineAffichee) }} · </template>
+          ajoute celles qui te tentent : celles qui réutilisent tes ingrédients et tiennent dans ton budget passent en tête.
+        </p>
+      </div>
+      <div class="archives">
+        <button v-if="archive" class="btn clair" @click="voirSemaine(null)">← Cette semaine</button>
+        <button v-if="precedentes.length" class="btn clair" @click="archivesOuvertes = !archivesOuvertes">
+          Semaines précédentes ▾
+        </button>
+        <div v-if="archivesOuvertes" class="liste-semaines verre">
+          <button
+            v-for="s in precedentes" :key="s.semaine" :class="{ on: s.semaine === choix?.semaineAffichee }"
+            @click="voirSemaine(s.semaine)"
+          >
+            <b>{{ libelleSemaine(s.semaine) }}</b><small>{{ s.nombre }} recettes</small>
+          </button>
+        </div>
+      </div>
+    </div>
 
     <div v-if="nombre" class="barre verre">
       <div class="resume">
@@ -135,6 +170,12 @@ async function ajouterDepuisFiche() {
 </template>
 
 <style scoped>
+.titre-semaine { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+.archives { position: relative; display: flex; gap: 8px; flex-shrink: 0; margin-top: 6px; }
+.liste-semaines { position: absolute; right: 0; top: 52px; z-index: 20; width: 260px; padding: 6px; display: flex; flex-direction: column; background: rgba(255, 255, 255, .95); }
+.liste-semaines button { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 12px; border: 0; border-radius: 10px; background: none; font: inherit; cursor: pointer; text-align: left; }
+.liste-semaines button:hover, .liste-semaines button.on { background: var(--vert-clair); }
+.liste-semaines small { color: var(--texte-doux); }
 .barre { position: sticky; top: 76px; z-index: 5; display: flex; align-items: center; gap: 18px; padding: 12px 14px 12px 20px; margin-bottom: 18px; }
 .resume { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; }
 .resume b { font-size: 17px; }
