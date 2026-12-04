@@ -1,126 +1,160 @@
 <script setup lang="ts">
-// L'écran principal : le menu de la semaine en grandes cartes photo, le total
-// face au budget, et deux actions. Tous les réglages sont dans ⚙ Paramètres.
-interface Recette {
-  id: string, nom: string, sousTitre: string | null, image: string | null, url: string, minutes: number | null,
-  etiquettes: string[], cout: { total: number, manquants: number }
+// Étape 1 : choisir ses recettes. Toutes les recettes en photos, avec un bouton +.
+// À chaque ajout, le site recalcule ce que coûterait chaque recette restante en
+// plus de ta sélection : celles qui réutilisent tes ingrédients passent en tête,
+// celles qui dépassent le budget restant sont mises de côté.
+type TypeRecette = 'rapide' | 'classique' | 'longue'
+interface Carte {
+  id: string, nom: string, sousTitre: string | null, image: string | null, minutes: number | null, type: TypeRecette,
+  etiquettes: string[], coutAjout: number, partages: number, dansLeBudget: boolean
 }
-interface Vue {
-  reglages: { budget: number, personnes: number, repas: number, magasin: string }
-  verrouillees: string[]
-  menu: Recette[]
-  achats: { total: number }
+interface Choix {
+  reglages: { budget: number, personnes: number, repas: number, types: TypeRecette[] }
+  total: number, reste: number, selection: { id: string }[], propositions: Carte[]
 }
 
-const JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche']
-const MAGASINS: Record<string, string> = { colruyt: 'Colruyt', aldi: 'Aldi' }
+const FILTRES: { cle: TypeRecette, nom: string }[] = [
+  { cle: 'rapide', nom: 'Rapides' },
+  { cle: 'classique', nom: 'Classiques' },
+  { cle: 'longue', nom: 'Longues' },
+]
 
-const { data: vue, refresh } = await useFetch<Vue>('/api/semaine')
+const { data: choix, refresh } = await useFetch<Choix>('/api/choix', { key: 'choix' })
 watch(useState('mealio-version'), () => refresh())
 
-const occupe = ref(false)
-async function agir(chemin: string, body?: object) {
-  occupe.value = true
+// Filtre par type : part des types réglés dans ⚙, modifiable ici d'un clic.
+const types = ref<TypeRecette[]>([...(choix.value?.reglages.types ?? [])])
+const basculer = (t: TypeRecette) => { types.value = types.value.includes(t) ? types.value.filter((x) => x !== t) : [...types.value, t] }
+const garder = (c: Carte) => types.value.length === 0 || types.value.includes(c.type)
+const dansBudget = computed(() => (choix.value?.propositions ?? []).filter((c) => c.dansLeBudget && garder(c)))
+const horsBudget = computed(() => (choix.value?.propositions ?? []).filter((c) => !c.dansLeBudget && garder(c)))
+const voirHorsBudget = ref(false)
+
+const nombre = computed(() => choix.value?.selection.length ?? 0)
+const objectif = computed(() => choix.value?.reglages.repas ?? 0)
+const remplissage = computed(() => Math.min(100, ((choix.value?.total ?? 0) / Math.max(1, choix.value?.reglages.budget ?? 1)) * 100))
+
+const enCours = ref<string | null>(null)
+const ajoutee = ref<string | null>(null)
+async function ajouter(c: Carte) {
+  enCours.value = c.id
   try {
-    vue.value = await $fetch<Vue>(chemin, { method: 'POST', body })
+    await $fetch('/api/semaine/ajouter', { method: 'POST', body: { id: c.id } })
+    await refresh()
+    ajoutee.value = c.nom
+    setTimeout(() => { if (ajoutee.value === c.nom) ajoutee.value = null }, 2500)
   } finally {
-    occupe.value = false
+    enCours.value = null
   }
 }
-const verrouillee = (id: string) => vue.value?.verrouillees.includes(id) ?? false
 
-const total = computed(() => vue.value?.achats.total ?? 0)
-const budget = computed(() => vue.value?.reglages.budget ?? 0)
-const remplissage = computed(() => Math.min(100, (total.value / Math.max(1, budget.value)) * 100))
-const depasse = computed(() => total.value > budget.value)
-const parametres = useState('mealio-parametres', () => false)
-const ouverte = ref<string | null>(null)
+// « /?fiche=<id> » ouvre directement une fiche.
+const route = useRoute()
+const ouverte = ref<string | null>(typeof route.query.fiche === 'string' ? route.query.fiche : null)
+const carteOuverte = computed(() => (choix.value?.propositions ?? []).find((c) => c.id === ouverte.value))
+async function ajouterDepuisFiche() {
+  if (carteOuverte.value) await ajouter(carteOuverte.value)
+  ouverte.value = null
+}
 </script>
 
 <template>
   <main>
-    <div class="entete">
-      <div>
-        <h1>Ton menu de la semaine</h1>
-        <p class="sous-titre">
-          {{ vue?.reglages.repas }} repas · {{ vue?.reglages.personnes }} personne{{ (vue?.reglages.personnes ?? 0) > 1 ? 's' : '' }}
-          · {{ MAGASINS[vue?.reglages.magasin ?? ''] }}
-          <button class="lien modifier" @click="parametres = true">Modifier</button>
-        </p>
+    <h1>Choisis tes recettes</h1>
+    <p class="sous-titre">
+      Ajoute celles qui te tentent. Après chaque choix, celles qui réutilisent tes ingrédients et tiennent dans ton budget passent en tête.
+    </p>
+
+    <div v-if="nombre" class="barre verre">
+      <div class="resume">
+        <b>{{ nombre }} / {{ objectif }} repas</b>
+        <span>{{ euros(choix!.total) }} sur {{ euros(choix!.reglages.budget) }}</span>
+        <span :class="choix!.reste < 0 ? 'rouge' : 'gris'">{{ choix!.reste < 0 ? `dépassé de ${euros(-choix!.reste)}` : `reste ${euros(choix!.reste)}` }}</span>
       </div>
-      <div v-if="vue?.menu.length" class="budget verre">
-        <div class="montants">
-          <b :class="{ rouge: depasse }">{{ euros(total) }}</b>
-          <span>sur {{ euros(budget) }}</span>
+      <div class="jauge"><i :class="{ rouge: choix!.reste < 0 }" :style="{ width: `${remplissage}%` }" /></div>
+      <NuxtLink to="/selection" class="btn">Ma sélection →</NuxtLink>
+    </div>
+
+    <div class="filtres">
+      <button class="filtre" :class="{ on: types.length === 0 }" @click="types = []">Toutes</button>
+      <button v-for="f in FILTRES" :key="f.cle" class="filtre" :class="{ on: types.includes(f.cle) }" @click="basculer(f.cle)">{{ f.nom }}</button>
+    </div>
+
+    <TransitionGroup name="cartes" tag="div" class="grille">
+      <article v-for="c in dansBudget" :key="c.id" class="carte">
+        <div class="photo cliquable" @click="ouverte = c.id">
+          <img v-if="photo(c.image)" :src="photo(c.image)!" :alt="c.nom" loading="lazy">
+          <span v-if="nombre && c.partages" class="pastille commun">♻ {{ c.partages }} en commun</span>
+          <button class="plus" :disabled="enCours !== null" title="Ajouter à ma sélection" @click.stop="ajouter(c)">
+            {{ enCours === c.id ? '…' : '+' }}
+          </button>
         </div>
-        <div class="jauge"><i :class="{ rouge: depasse }" :style="{ width: `${remplissage}%` }" /></div>
-      </div>
-    </div>
+        <div class="corps">
+          <h3 class="nom cliquable" @click="ouverte = c.id">{{ c.nom }}</h3>
+          <span class="sous">{{ c.sousTitre }}</span>
+          <div class="infos">
+            <span>⏱ {{ c.minutes ?? '?' }} min</span>
+            <span class="prix">+ {{ euros(c.coutAjout) }}</span>
+            <span v-if="c.etiquettes[0]" class="etiquette">{{ c.etiquettes[0] }}</span>
+          </div>
+        </div>
+      </article>
+    </TransitionGroup>
 
-    <div v-if="!vue?.menu.length" class="accueil verre">
-      <p>Le site choisit tes repas de la semaine dans les recettes HelloFresh, sous ton budget.</p>
-      <button class="btn" :disabled="occupe" @click="agir('/api/semaine/composer')">Composer mon menu</button>
-    </div>
+    <p v-if="!dansBudget.length" class="vide">
+      Plus aucune recette ne tient dans ton budget restant. <NuxtLink to="/selection" class="lien">Voir ma sélection</NuxtLink>
+    </p>
 
-    <template v-else>
-      <div class="actions">
-        <button class="btn clair" :disabled="occupe" @click="agir('/api/semaine/composer')">↻ Autre menu</button>
-        <NuxtLink to="/courses" class="btn">Ma liste de courses →</NuxtLink>
-      </div>
-
-      <div class="grille">
-        <article v-for="(r, i) in vue.menu" :key="r.id" class="carte" :class="{ verrou: verrouillee(r.id) }">
-          <div class="photo cliquable" @click="ouverte = r.id">
-            <img v-if="photo(r.image)" :src="photo(r.image)!" :alt="r.nom" loading="lazy">
-            <span class="pastille jour">{{ JOURS[i % 7] }}</span>
-            <button
-              class="pastille cadenas" :title="verrouillee(r.id) ? 'Gardée : clique pour libérer' : 'Garder cette recette'"
-              :disabled="occupe" @click.stop="agir('/api/semaine/verrouiller', { id: r.id, verrou: !verrouillee(r.id) })"
-            >
-              {{ verrouillee(r.id) ? '♥' : '♡' }}
-            </button>
+    <template v-if="horsBudget.length">
+      <button class="lien hors" @click="voirHorsBudget = !voirHorsBudget">
+        {{ voirHorsBudget ? 'Masquer' : 'Afficher' }} les {{ horsBudget.length }} recettes hors budget
+      </button>
+      <div v-if="voirHorsBudget" class="grille attenuee">
+        <article v-for="c in horsBudget" :key="c.id" class="carte">
+          <div class="photo cliquable" @click="ouverte = c.id">
+            <img v-if="photo(c.image)" :src="photo(c.image)!" :alt="c.nom" loading="lazy">
+            <button class="plus" :disabled="enCours !== null" title="Ajouter quand même" @click.stop="ajouter(c)">+</button>
           </div>
           <div class="corps">
-            <h3 class="nom cliquable" @click="ouverte = r.id">{{ r.nom }}</h3>
-            <span class="sous">{{ r.sousTitre }}</span>
-            <div class="infos">
-              <span>⏱ {{ r.minutes ?? '?' }} min</span>
-              <span class="prix">≈ {{ euros(r.cout.total) }}</span>
-              <span v-if="r.etiquettes[0]" class="etiquette">{{ r.etiquettes[0] }}</span>
-            </div>
-            <button class="lien changer" :disabled="occupe || verrouillee(r.id)" @click="agir('/api/semaine/remplacer', { id: r.id })">
-              Changer de recette
-            </button>
+            <h3 class="nom">{{ c.nom }}</h3>
+            <div class="infos"><span>⏱ {{ c.minutes ?? '?' }} min</span><span class="prix">+ {{ euros(c.coutAjout) }}</span></div>
           </div>
         </article>
       </div>
     </template>
 
-    <FicheRecette v-if="ouverte" :id="ouverte" :personnes="vue?.reglages.personnes ?? 2" @fermer="ouverte = null" />
+    <Transition name="toast">
+      <div v-if="ajoutee" class="toast">✓ {{ ajoutee }} ajoutée</div>
+    </Transition>
+
+    <FicheRecette
+      v-if="ouverte" :id="ouverte" :personnes="choix?.reglages.personnes ?? 2"
+      :action="carteOuverte ? 'Ajouter à ma sélection' : undefined" @action="ajouterDepuisFiche" @fermer="ouverte = null"
+    />
   </main>
 </template>
 
 <style scoped>
-.entete { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin-bottom: 18px; }
-.sous-titre { margin-bottom: 0; }
-.modifier { margin-left: 8px; font-size: 14px; }
-.budget { padding: 14px 20px; min-width: 280px; }
-.montants { display: flex; align-items: baseline; gap: 8px; }
-.montants b { font-size: 28px; font-weight: 900; letter-spacing: -1px; color: var(--vert-fonce); }
-.montants span { color: var(--texte-doux); }
-.jauge { height: 7px; background: var(--vert-clair); border-radius: 99px; overflow: hidden; margin-top: 8px; }
-.jauge i { display: block; height: 100%; background: var(--vert); border-radius: 99px; transition: width .3s; }
-.montants b.rouge { color: #c8412b; }
+.barre { position: sticky; top: 76px; z-index: 5; display: flex; align-items: center; gap: 18px; padding: 12px 14px 12px 20px; margin-bottom: 18px; }
+.resume { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; }
+.resume b { font-size: 17px; }
+.jauge { flex: 1; height: 7px; background: var(--vert-clair); border-radius: 99px; overflow: hidden; }
+.jauge i { display: block; height: 100%; background: var(--vert); border-radius: 99px; transition: width .4s; }
 .jauge i.rouge { background: #d9573f; }
-.actions { display: flex; gap: 10px; margin-bottom: 22px; }
-.actions a.btn { text-decoration: none; }
-.accueil { padding: 40px; text-align: center; }
-.accueil p { color: var(--texte-doux); margin: 0 0 18px; font-size: 16px; }
-.jour { top: 12px; left: 12px; }
-.cadenas { top: 10px; right: 10px; border: 0; cursor: pointer; font-size: 17px; width: 36px; height: 36px; padding: 0; color: var(--orange); }
-.cadenas:disabled { cursor: default; }
-.carte.verrou { box-shadow: 0 0 0 2.5px var(--vert), var(--ombre); }
+.rouge { color: #c8412b; font-weight: 700; }
+.barre .btn { text-decoration: none; white-space: nowrap; }
 .cliquable { cursor: pointer; }
 h3.cliquable:hover { color: var(--vert-fonce); }
-.changer { align-self: flex-start; margin-top: auto; font-size: 13.5px; color: var(--texte-doux); }
+.plus { position: absolute; right: 12px; bottom: 12px; width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--vert); color: #fff; font-size: 28px; line-height: 1; font-weight: 400; cursor: pointer; box-shadow: 0 6px 18px rgba(31, 107, 57, .35); transition: transform .15s, background .15s; }
+.plus:hover:not(:disabled) { transform: scale(1.08); background: var(--vert-fonce); }
+.plus:disabled { opacity: .6; cursor: default; }
+.commun { top: 12px; left: 12px; color: var(--vert-fonce); }
+.hors { display: block; margin: 26px 0 14px; }
+.attenuee { opacity: .6; }
+.toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 70; background: var(--texte); color: #fff; padding: 12px 20px; border-radius: 999px; font-weight: 600; box-shadow: 0 12px 30px rgba(0, 0, 0, .25); }
+.toast-enter-active, .toast-leave-active { transition: opacity .25s, transform .25s; }
+.toast-enter-from, .toast-leave-to { opacity: 0; transform: translate(-50%, 10px); }
+.cartes-move { transition: transform .45s ease; }
+.cartes-leave-active { transition: opacity .25s, transform .25s; position: absolute; }
+.cartes-leave-to { opacity: 0; transform: scale(.92); }
 </style>

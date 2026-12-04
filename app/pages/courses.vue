@@ -8,6 +8,7 @@ interface Produit {
 interface Ligne { cle: string, rayon: string, quantite: string, produit: Produit, ingredients: string[], cout: number, provisoire: boolean }
 interface Vue {
   reglages: { budget: number, magasin: string }
+  valide: boolean
   coches: string[]
   achats: { lignes: Ligne[], total: number, manquants: { ingredient: string }[], placard: string[] }
   export: string
@@ -75,16 +76,18 @@ const texteVisible = ref(false)
           <b class="total">{{ euros(vue?.achats.total ?? 0) }}</b>
         </p>
       </div>
-      <button v-if="vue?.achats.lignes.length" class="btn" @click="copier">
+      <button v-if="vue?.valide && vue?.achats.lignes.length" class="btn" @click="copier">
         {{ copie ? 'Copié ✓' : vue?.reglages.magasin === 'aldi' ? 'Copier la liste' : 'Copier pour l\'IA' }}
       </button>
     </div>
 
-    <p v-if="!vue?.achats.lignes.length" class="vide">
-      Compose d'abord ton menu : la liste apparaîtra ici. <NuxtLink to="/" class="lien">Aller au menu</NuxtLink>
+    <p v-if="!vue?.valide" class="vide">
+      Valide d'abord ta sélection de recettes : la liste sera calculée à ce moment-là.
+      <NuxtLink to="/selection" class="lien">Ma sélection</NuxtLink>
     </p>
+    <p v-else-if="!vue?.achats.lignes.length" class="vide">Rien à acheter pour cette sélection.</p>
 
-    <section v-for="[rayon, lignes] in rayons" :key="rayon" class="rayon verre">
+    <section v-for="[rayon, lignes] in (vue?.valide ? rayons : [])" :key="rayon" class="rayon verre">
       <h2>{{ rayon }}</h2>
       <div v-for="l in lignes" :key="l.cle" class="article" :class="{ coche: vue?.coches.includes(l.cle) }">
         <label class="case">
@@ -109,10 +112,10 @@ const texteVisible = ref(false)
       </div>
     </section>
 
-    <p v-if="vue?.achats.placard.length" class="note">Déjà au placard : {{ vue.achats.placard.join(', ') }}.</p>
-    <p v-if="manquants.length" class="note">Sans prix, à trouver en plus : {{ manquants.join(', ') }}.</p>
+    <p v-if="vue?.valide && vue?.achats.placard.length" class="note">Déjà au placard : {{ vue.achats.placard.join(', ') }}.</p>
+    <p v-if="vue?.valide && manquants.length" class="note">Sans prix, à trouver en plus : {{ manquants.join(', ') }}.</p>
 
-    <template v-if="vue?.achats.lignes.length">
+    <template v-if="vue?.valide && vue?.achats.lignes.length">
       <button class="lien" @click="texteVisible = !texteVisible">{{ texteVisible ? 'Masquer le texte copié' : 'Voir le texte copié' }}</button>
       <textarea v-if="texteVisible" readonly :value="vue.export" />
     </template>

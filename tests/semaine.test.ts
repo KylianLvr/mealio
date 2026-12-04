@@ -5,8 +5,8 @@ import {
 } from '../server/utils/base'
 import { decouperIngredient } from '../server/utils/hellofresh'
 import {
-  REGLAGES_PAR_DEFAUT, enregistrerSemaine, libelleRayon, lireSemaine, normaliserReglages, quantiteLisible, recomposer,
-  remplacer, texteExport, vueSemaine,
+  REGLAGES_PAR_DEFAUT, ajouterALaSelection, enregistrerSemaine, libelleRayon, lireSemaine, normaliserReglages,
+  quantiteLisible, recomposer, remplacer, retirerDeLaSelection, texteExport, validerSelection, vueSemaine,
 } from '../server/utils/semaine'
 
 describe('normaliserReglages', () => {
@@ -110,7 +110,7 @@ function baseAvecRecettes() {
 describe('la semaine dans la base', () => {
   test('sans rien d\'enregistré : réglages par défaut et menu vide', () => {
     const base = baseAvecRecettes()
-    expect(lireSemaine(base)).toEqual({ reglages: REGLAGES_PAR_DEFAUT, menu: [], verrouillees: [], coches: [], graine: 1 })
+    expect(lireSemaine(base)).toEqual({ reglages: REGLAGES_PAR_DEFAUT, menu: [], verrouillees: [], coches: [], graine: 1, valide: false })
     expect(vueSemaine(base).menu).toEqual([])
   })
 
@@ -125,6 +125,20 @@ describe('la semaine dans la base', () => {
     const second = recomposer(base, 2)
     expect(second.menu[0]).toBe('c')
     expect(second.coches).toEqual([])
+  })
+
+  test('choisir, retirer et valider sa sélection', () => {
+    const base = baseAvecRecettes()
+    expect(ajouterALaSelection(base, 'a').menu).toEqual(['a'])
+    expect(ajouterALaSelection(base, 'a').menu).toEqual(['a']) // pas de doublon
+    expect(ajouterALaSelection(base, 'inconnue').menu).toEqual(['a'])
+    ajouterALaSelection(base, 'c')
+    expect(validerSelection(base, true).valide).toBe(true)
+    enregistrerSemaine(base, { ...lireSemaine(base), coches: ['aldi|1'] })
+    // Changer la sélection la « dévalide » et vide les coches.
+    expect(retirerDeLaSelection(base, 'a')).toMatchObject({ menu: ['c'], valide: false, coches: [] })
+    retirerDeLaSelection(base, 'c')
+    expect(validerSelection(base, true).valide).toBe(false) // sélection vide
   })
 
   test('remplacer change un seul jour', () => {

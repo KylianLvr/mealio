@@ -29,6 +29,7 @@ Plan validé le 4 décembre 2026. Toutes les étapes sont faites. Delhaize a ét
 | Fruits et légumes frais | Aldi ne publie pas leur prix : table de départ au kilo, marquée « estimation », corrigée à la main. |
 | Correction de prix | Depuis la liste de courses ; elle valide aussi le produit pour ses ingrédients. Chez le magasin choisi lui-même, les prix lus priment |
 | Budget | Le site compose seul le menu sous le budget réglé avant, en comptant les paquets entiers à acheter |
+| Parcours | Une chaîne en 3 étapes. 1) Recettes : toutes les recettes en photos, bouton + ; après chaque choix, les recettes restantes sont reclassées selon ce qu'elles ajoutent au total (paquets entiers) : celles qui réutilisent tes ingrédients passent en tête, celles qui dépassent le budget restant sont mises de côté. 2) Ma sélection (apparaît au premier choix) : revoir, retirer, valider. 3) Courses (apparaît une fois validé) : la liste calculée. Changer la sélection la « dévalide ». La composition automatique d'avant n'est plus proposée à l'écran |
 | Coût d'une recette | Part réellement utilisée de chaque produit |
 | Fiche recette | Un clic sur une recette ouvre sa fiche complète dans Mealio (sans lien vers HelloFresh) : grande photo, temps, calories, protéines, difficulté, prix ; ingrédients en photos pour ton nombre de personnes avec leur prix ; placard ; ustensiles ; étapes en photos ; valeurs nutritionnelles ; allergènes |
 | Variété | Une part de hasard (jusqu'à 5 € par recette) fait qu'un nouveau clic donne un autre menu |

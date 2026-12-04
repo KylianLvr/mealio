@@ -19,8 +19,8 @@ interface Fiche {
   } | null
 }
 
-const props = defineProps<{ id: string, personnes: number }>()
-const emit = defineEmits<{ fermer: [] }>()
+const props = defineProps<{ id: string, personnes: number, action?: string }>()
+const emit = defineEmits<{ fermer: [], action: [] }>()
 
 const fiche = ref<Fiche | null>(null)
 const erreur = ref(false)
@@ -132,6 +132,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', surEchap))
             <p class="liste"><b>{{ details.allergenes.join(' · ') }}</b></p>
           </section>
         </div>
+        <footer v-if="action" class="pied-action">
+          <button class="btn" @click="emit('action')">+ {{ action }}</button>
+        </footer>
       </template>
     </article>
   </div>
@@ -176,4 +179,5 @@ table { width: 100%; border-collapse: collapse; background: #fff; border-radius:
 td { padding: 9px 14px; border-bottom: 1px solid var(--bord); font-size: 14.5px; }
 td:last-child { text-align: right; font-weight: 600; }
 tr:last-child td { border-bottom: 0; }
+.pied-action { position: sticky; bottom: 0; padding: 14px 26px; background: rgba(246, 244, 238, .9); backdrop-filter: blur(12px); border-top: 1px solid var(--bord); display: flex; justify-content: flex-end; }
 </style>

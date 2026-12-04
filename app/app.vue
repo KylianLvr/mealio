@@ -9,6 +9,10 @@ const { data: etat, refresh: relireEtat } = await useFetch('/api/reserve', { key
 const version = useState('mealio-version', () => 0)
 const parametresOuverts = useState('mealio-parametres', () => false)
 
+// La chaîne : « Ma sélection » apparaît dès le premier choix, « Courses » une fois la sélection validée.
+const { data: choix, refresh: relireChoix } = await useFetch<{ valide: boolean, selection: unknown[] }>('/api/choix', { key: 'choix' })
+watch(version, () => relireChoix())
+
 async function actualiser(forcer: boolean) {
   etat.value = await $fetch('/api/reserve/actualiser', { method: 'POST', body: { forcer } })
   suivre()
@@ -43,9 +47,13 @@ provide('actualiser', actualiser)
     <header class="bandeau">
       <NuxtLink to="/" class="logo">mealio</NuxtLink>
       <nav>
-        <NuxtLink to="/">Menu</NuxtLink>
-        <NuxtLink to="/recettes">Recettes</NuxtLink>
-        <NuxtLink to="/courses">Courses</NuxtLink>
+        <NuxtLink to="/"><i>1</i> Recettes</NuxtLink>
+        <Transition name="onglet">
+          <NuxtLink v-if="choix?.selection.length" to="/selection"><i>2</i> Ma sélection <b class="compte">{{ choix.selection.length }}</b></NuxtLink>
+        </Transition>
+        <Transition name="onglet">
+          <NuxtLink v-if="choix?.valide" to="/courses"><i>3</i> Courses</NuxtLink>
+        </Transition>
       </nav>
       <span v-if="etat?.enCours" class="maj"><i class="point" /> Mise à jour {{ etat.total ? `${etat.faits}/${etat.total}` : '…' }}</span>
       <button class="engrenage" title="Paramètres" @click="parametresOuverts = true">
@@ -142,6 +150,12 @@ nav { display: flex; gap: 4px; flex: 1; }
 nav a { color: var(--texte-doux); text-decoration: none; padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 15px; }
 nav a:hover { color: var(--texte); }
 nav a.router-link-exact-active { color: var(--vert-fonce); background: var(--vert-clair); }
+nav a { display: inline-flex; align-items: center; gap: 7px; }
+nav i { font-style: normal; width: 20px; height: 20px; border-radius: 50%; background: var(--bord); display: inline-grid; place-items: center; font-size: 11.5px; }
+nav a.router-link-exact-active i { background: var(--vert); color: #fff; }
+.compte { background: var(--orange); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 12px; line-height: 19px; }
+.onglet-enter-active { transition: opacity .3s, transform .3s; }
+.onglet-enter-from { opacity: 0; transform: translateX(-8px); }
 .maj { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--texte-doux); }
 .point { width: 8px; height: 8px; border-radius: 50%; background: var(--vert); animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { opacity: .25; } }

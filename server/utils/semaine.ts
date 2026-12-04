@@ -28,6 +28,8 @@ export interface EtatSemaine {
   /** Produits déjà cochés dans la liste de courses (« magasin|id »). */
   coches: string[]
   graine: number
+  /** Vrai une fois ta sélection validée : la liste de courses est alors calculée. */
+  valide: boolean
 }
 
 export const REGLAGES_PAR_DEFAUT: Reglages = { budget: 60, personnes: 2, repas: 5, types: [], magasin: 'colruyt' }
@@ -66,6 +68,7 @@ export function lireSemaine(base: Base): EtatSemaine {
     verrouillees: liste(brut?.verrouillees),
     coches: liste(brut?.coches),
     graine: Number.isInteger(brut?.graine) ? brut.graine : 1,
+    valide: brut?.valide === true,
   }
 }
 
@@ -89,6 +92,38 @@ export function lireCandidats(base: Base, choisir = preparerChoix(base)): Candid
     })
     return { id: r.id, nom: r.nom, portions: r.portions ?? 2, lignes: sesLignes, type: r.type, complete }
   })
+}
+
+/** Ajoute une recette à ta sélection ; la sélection change, donc elle n'est plus validée. */
+export function ajouterALaSelection(base: Base, recetteId: string): EtatSemaine {
+  const etat = lireSemaine(base)
+  const existe = base.prepare('select 1 from recettes where id = ?').get(recetteId)
+  if (!existe || etat.menu.includes(recetteId)) return etat
+  const suivant = { ...etat, menu: [...etat.menu, recetteId], valide: false, coches: [] }
+  enregistrerSemaine(base, suivant)
+  return suivant
+}
+
+export function retirerDeLaSelection(base: Base, recetteId: string): EtatSemaine {
+  const etat = lireSemaine(base)
+  if (!etat.menu.includes(recetteId)) return etat
+  const suivant = {
+    ...etat,
+    menu: etat.menu.filter((id) => id !== recetteId),
+    verrouillees: etat.verrouillees.filter((id) => id !== recetteId),
+    valide: false,
+    coches: [],
+  }
+  enregistrerSemaine(base, suivant)
+  return suivant
+}
+
+/** Valide (ou rouvre) ta sélection. Une sélection vide ne peut pas être validée. */
+export function validerSelection(base: Base, valide: boolean): EtatSemaine {
+  const etat = lireSemaine(base)
+  const suivant = { ...etat, valide: valide && etat.menu.length > 0 }
+  enregistrerSemaine(base, suivant)
+  return suivant
 }
 
 /** Compose un nouveau menu en gardant les recettes verrouillées. Une nouvelle graine donne un autre tirage. */
@@ -234,6 +269,7 @@ export function vueSemaine(base: Base) {
 
   return {
     reglages: etat.reglages,
+    valide: etat.valide,
     verrouillees: etat.verrouillees.filter((id) => etat.menu.includes(id)),
     coches: etat.coches,
     menu: menu.map((r) => ({
