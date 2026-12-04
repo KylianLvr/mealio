@@ -10,7 +10,7 @@ interface Produit {
 }
 interface Ligne {
   cle: string, rayon: string, quantite: string, produit: Produit, ingredients: string[], cout: number, provisoire: boolean, remplacant: boolean
-  paquets: number | null, depuisStock: number
+  paquets: number | null, depuisStock: number, chezToi: boolean, aAcheter: boolean, aCongeler: boolean
 }
 interface Vue {
   reglages: { budget: number, magasin: string }
@@ -29,7 +29,12 @@ watch(useState('mealio-version'), () => refresh())
 
 // Ce qui vient entièrement du garde-manger n'est pas à acheter : bloc à part.
 const aAcheter = computed(() => (vue.value?.achats.lignes ?? []).filter((l) => l.cout > 0 || l.paquets !== 0))
-const dejaChezToi = computed(() => (vue.value?.achats.lignes ?? []).filter((l) => !(l.cout > 0 || l.paquets !== 0)))
+const dejaChezToi = computed(() => (vue.value?.achats.lignes ?? []).filter((l) => !(l.cout > 0 || l.paquets !== 0) && !l.chezToi))
+const sansDouteChezToi = computed(() => (vue.value?.achats.lignes ?? []).filter((l) => l.chezToi))
+async function marquerAAcheter(cle: string, acheter: boolean) {
+  await $fetch('/api/chez-toi', { method: 'POST', body: { cle, acheter } })
+  await refresh()
+}
 const rayons = computed(() => {
   const groupes = new Map<string, Ligne[]>()
   for (const l of aAcheter.value) groupes.set(l.rayon, [...(groupes.get(l.rayon) ?? []), l])
@@ -269,6 +274,8 @@ async function faireAvecAside() {
               {{ l.quantite }}
               <template v-if="l.remplacant"> · <b class="remplace">remplace</b> {{ l.ingredients.join(', ') }}</template>
               <template v-else-if="l.ingredients[0] !== l.produit.nom"> · pour {{ l.ingredients.join(', ') }}</template>
+              <template v-if="l.aCongeler"> · <b class="congeler">❄ congèle le reste</b></template>
+              <button v-if="l.aAcheter" class="lien" title="Ne plus l'acheter pour une petite dose" @click.prevent="marquerAAcheter(l.cle, false)"> · j'en ai finalement</button>
             </span>
           </span>
         </label>
@@ -299,6 +306,15 @@ async function faireAvecAside() {
             <button class="lien" @click="dejaALaMaison">Je l'ai déjà à la maison</button>
           </span>
         </div>
+      </div>
+    </section>
+
+    <section v-if="vue?.valide && sansDouteChezToi.length" class="rayon verre stock">
+      <h2>Vérifie ton placard</h2>
+      <p class="gris">Une petite dose de condiment : tu en as sans doute déjà, ce n'est pas compté.</p>
+      <div v-for="l in sansDouteChezToi" :key="l.cle" class="article">
+        <span class="texte"><span class="nom-stock">{{ l.produit.nom }}</span><span class="gris">pour {{ l.ingredients.join(', ') }}</span></span>
+        <button class="lien" @click="marquerAAcheter(l.cle, true)">Je n'en ai pas → l'acheter</button>
       </div>
     </section>
 
@@ -427,4 +443,5 @@ h2 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing
 .erreur { color: #c8412b; }
 .note { color: var(--texte-doux); font-size: 14px; margin: 6px 0; }
 textarea { width: 100%; height: 280px; margin-top: 8px; border-radius: 12px; border: 1px solid var(--bord); padding: 12px; font: 12.5px/1.5 ui-monospace, Menlo, monospace; color: var(--texte-doux); background: #fff; }
+.congeler { color: #2b7bb9; font-weight: 700; }
 </style>

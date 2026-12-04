@@ -198,7 +198,7 @@ describe('bouillon : des cubes, pas des litres', () => {
     const { calculerAchats } = await import('../server/utils/achats')
     const cubes = produit({ nom: 'Cubes de bouillon, 12 pcs', conditionnement: '12 x 10 g', prix: 2.4, prixDeBase: 20, uniteDeBase: 'kg' })
     const recette = (id: string) => ({ id, nom: id, portions: 2, lignes: [{ brut: '150 ml Bouillon', nom: 'Bouillon de légumes', quantite: 150, unite: 'ml' }] })
-    const achats = calculerAchats([recette('a'), recette('b'), recette('c')], 2, () => ({ statut: 'valide', produit: cubes }))
+    const achats = calculerAchats([recette('a'), recette('b'), recette('c')], 2, () => ({ statut: 'valide', produit: cubes, aAcheter: true }))
     expect(achats.lignes[0]).toMatchObject({ paquets: 1, cout: 2.4 })
   })
 })

@@ -59,7 +59,8 @@ const remplissage = computed(() => Math.min(100, ((choix.value?.total ?? 0) / Ma
           <div class="jauge"><i :class="{ rouge: choix.reste < 0 }" :style="{ width: `${remplissage}%` }" /></div>
           <p class="detail-cout">
             Tu cuisines pour <b>{{ euros(choix.totalUtilise) }}</b> cette semaine ;
-            <b>{{ euros(choix.valeurRestes) }}</b> resteront dans les paquets entamés : ce qui se garde (sauces, épices, riz…) ira au garde-manger après les courses.
+            <b>{{ euros(choix.valeurRestes) }}</b> resteront dans les paquets entamés : ce qui se garde (sauces, riz…, viande à congeler) ira au garde-manger après les courses.
+            Les petites doses de condiments (une cuillère de mayo, une pincée d'épices) ne sont pas comptées : tu en as sans doute déjà.
           </p>
         </div>
         <div class="actions">

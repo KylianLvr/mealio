@@ -765,3 +765,21 @@ export function enregistrerCourses(base: Base, achats: ListeAchats, maintenant: 
   }
   return gardes
 }
+
+const CLE_A_ACHETER = 'achats.a_acheter'
+
+/** Les condiments que tu as dit ne pas avoir (« magasin|id ») : achetés même pour une petite dose. */
+export function lireAAcheter(base: Base): Set<string> {
+  try {
+    return new Set(JSON.parse(lireReglage(base, CLE_A_ACHETER) ?? '[]'))
+  } catch {
+    return new Set()
+  }
+}
+
+export function marquerAAcheter(base: Base, cle: string, acheter: boolean): void {
+  const cles = lireAAcheter(base)
+  if (acheter) cles.add(cle)
+  else cles.delete(cle)
+  ecrireReglage(base, CLE_A_ACHETER, JSON.stringify([...cles]))
+}

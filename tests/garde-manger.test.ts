@@ -36,7 +36,8 @@ describe('garde-manger dans la base', () => {
     ], maintenant)
     b.ecrireMagasinChoisi(base, 'aldi')
     const produits = new Map(b.listerProduitsAvecPrix(base).map((p) => [p.nom, p]))
-    const choisir = (nom: string) => ({ statut: 'valide' as const, produit: produits.get(nom)! })
+    // « Je n'en ai pas » : sinon 50 ml de mayonnaise passeraient pour une petite dose déjà chez toi.
+    const choisir = (nom: string) => ({ statut: 'valide' as const, produit: produits.get(nom)!, aAcheter: true })
     const recette = { id: 'r', nom: 'R', portions: 2, lignes: [
       { brut: '50 ml Mayonnaise', nom: 'Mayonnaise', quantite: 50, unite: 'ml' },
       { brut: '50 g Feta', nom: 'Feta', quantite: 50, unite: 'g' },

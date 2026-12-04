@@ -150,6 +150,8 @@ export interface Choix {
   produit: Produit | null
   /** Vrai si le produit est un remplaçant (aucun produit au nom proche n'existait). */
   remplacant?: boolean
+  /** Vrai si tu as dit ne pas l'avoir : à acheter même pour une petite dose de condiment. */
+  aAcheter?: boolean
 }
 
 export interface LigneChiffree {

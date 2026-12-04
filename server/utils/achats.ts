@@ -2,6 +2,7 @@
 // menu. Contrairement au coût d'une recette, on compte ici des PAQUETS ENTIERS,
 // et un même paquet est partagé entre toutes les recettes qui l'utilisent.
 import type { Produit } from './base'
+import { estUnCondiment, seCongele } from './garde-manger'
 import {
   type Choix, type Fiabilite, type LigneRecette, type UniteBesoin, auCentime, besoinLigne, normaliserLigne, prixUnitaire, taillePaquet,
 } from './cout'
@@ -42,7 +43,19 @@ export interface LigneAchat {
   resteApres: number
   /** Valeur de ce qui restera, en euros. */
   valeurReste: number
+  /**
+   * Petite dose d'un condiment (moins d'un quart du paquet) : sans doute déjà chez toi,
+   * donc ni achetée ni comptée, sauf si tu dis ne pas l'avoir.
+   */
+  chezToi: boolean
+  /** Vrai si on peut le racheter : tu as dit ne pas l'avoir. */
+  aAcheter: boolean
+  /** Viande ou poisson dont il restera une partie : à congeler. */
+  aCongeler: boolean
 }
+
+/** En dessous de cette part du paquet, un condiment est « sans doute chez toi ». */
+export const PETITE_DOSE = 0.25
 
 /** Un reste au garde-manger : produit, quantité et unité (celle du besoin : kg, l, pièce ou paquet). */
 export interface EntreeStock {
@@ -89,7 +102,7 @@ export function calculerAchats(
   for (const recette of recettes) {
     const facteur = recette.portions > 0 ? personnes / recette.portions : 1
     for (const ligne of recette.lignes) {
-      const { statut, produit, remplacant } = choisir(ligne.nom)
+      const { statut, produit, remplacant, aAcheter } = choisir(ligne.nom)
       if (statut === 'placard') {
         placard.add(ligne.nom)
         continue
@@ -112,7 +125,7 @@ export function calculerAchats(
       const achat = parProduit.get(cle) ?? {
         produit, ingredients: [], besoins: [], recettes: [], besoin: 0, unite: besoin.unite, paquets: null,
         cout: 0, coutUtilise: 0, fiabilite: 'ok' as Fiabilite, provisoire: false, remplacant: false,
-        depuisStock: 0, resteApres: 0, valeurReste: 0,
+        depuisStock: 0, resteApres: 0, valeurReste: 0, chezToi: false, aAcheter: false, aCongeler: false,
       }
       achat.besoin += besoin.quantite
       if (!achat.ingredients.includes(ligne.nom)) achat.ingredients.push(ligne.nom)
@@ -124,6 +137,7 @@ export function calculerAchats(
       if (besoin.fiabilite === 'approximatif') achat.fiabilite = 'approximatif'
       if (statut === 'provisoire') achat.provisoire = true
       if (remplacant) achat.remplacant = true
+      if (aAcheter) achat.aAcheter = true
       parProduit.set(cle, achat)
     }
   }
@@ -138,6 +152,18 @@ export function calculerAchats(
     achat.depuisStock = Math.min(disponible, achat.besoin)
     const aAcheter = Math.max(0, achat.besoin - achat.depuisStock)
     let achete = aAcheter
+    const taille = taillePaquet(produit)
+    const partDuPaquet = achat.unite === 'paquet' ? aAcheter
+      : taille && taille.unite === achat.unite && taille.valeur > 0 ? aAcheter / taille.valeur : null
+    if (aAcheter >= 1e-9 && !achat.aAcheter && estUnCondiment(produit) && partDuPaquet !== null && partDuPaquet < PETITE_DOSE) {
+      // Une demi-cuillère de mayonnaise : on ne compte pas un pot entier, tu en as sans doute.
+      achat.chezToi = true
+      achat.paquets = 0
+      achat.cout = 0
+      achat.resteApres = Math.max(0, disponible - achat.depuisStock)
+      achat.valeurReste = auCentime(achat.resteApres * prix)
+      return achat
+    }
     if (aAcheter < 1e-9) {
       achat.paquets = 0
       achat.cout = 0
@@ -146,7 +172,6 @@ export function calculerAchats(
       achete = achat.paquets
       achat.cout = auCentime(achat.paquets * (produit.prix ?? 0))
     } else {
-      const taille = taillePaquet(produit)
       if (produit.prix !== null && taille && taille.unite === achat.unite && taille.valeur > 0) {
         achat.paquets = Math.ceil(aAcheter / taille.valeur - 1e-9)
         achete = achat.paquets * taille.valeur
@@ -158,6 +183,7 @@ export function calculerAchats(
     }
     achat.resteApres = Math.max(0, disponible - achat.depuisStock) + Math.max(0, achete - aAcheter)
     achat.valeurReste = auCentime(achat.resteApres * prix)
+    achat.aCongeler = seCongele(produit) && achat.resteApres > 1e-9
     return achat
   }).sort((a, b) => (a.produit.rayon ?? '').localeCompare(b.produit.rayon ?? '') || a.produit.nom.localeCompare(b.produit.nom))
 

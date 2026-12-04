@@ -1,6 +1,6 @@
 // Chiffrage : réunit les recettes de la base, tes choix de produits et le
 // calcul de coût, pour donner le prix estimé de chaque recette.
-import {
+import { lireAAcheter,
   type Base, type RecetteReserve, lireStock, listerIngredientsDistincts, listerProduitsAvecPrix, listerRecettes,
 } from './base'
 import { type Choix, type LigneRecette, type RecetteChiffree, chiffrerRecette } from './cout'
@@ -25,6 +25,7 @@ export function preparerChoix(base: Base): (nom: string) => Choix {
   const famillesAuPlacard = new Set([...connus.values()].filter((i) => i.auPlacard).map((i) => motsCles(i.nom)[0]))
   const PAR_CELLE_DU_PLACARD = new Set(['huile', 'vinaigre'])
   const dejaCalcules = new Map<string, Choix>()
+  const aAcheter = lireAAcheter(base)
 
   return (nom) => {
     let choix = dejaCalcules.get(nom)
@@ -49,6 +50,7 @@ export function preparerChoix(base: Base): (nom: string) => Choix {
             ? { statut: 'provisoire', produit: remplacant.produit, remplacant: true }
             : { statut: 'manquant', produit: null }
       }
+      if (choix.produit && aAcheter.has(`${choix.produit.magasin}|${choix.produit.id}`)) choix = { ...choix, aAcheter: true }
       dejaCalcules.set(nom, choix)
     }
     return choix

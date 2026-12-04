@@ -47,6 +47,8 @@ Plan validé le 4 décembre 2026. Toutes les étapes sont faites. Delhaize a ét
 | Écran | Inspiré de HelloFresh et des sites de box repas : grandes cartes photo, peu de texte. Thème clair vert frais (crème, vert feuille, prix en orange) avec un léger verre dépoli. Navigation : Menu, Recettes, Courses ; tous les réglages (semaine, magasin, types, placard) dans la fenêtre ⚙ Paramètres |
 | Git | Tout sur la branche principale, un commit par étape vérifiée |
 | Technologie | Nuxt 4, Bun, SQLite (`node:sqlite`, rien à installer) |
+| Condiments « sans doute chez toi » | Une petite dose (moins d'un quart du paquet) d'un condiment qui se garde (sauce, mayo, épices, huile, vinaigre, sucre, bouillon) n'est ni achetée ni comptée. Elle s'affiche dans « Vérifie ton placard » sur la page Courses, avec « Je n'en ai pas → l'acheter » (retenu d'une semaine à l'autre) |
+| Viande et poisson | Le reste d'une barquette est marqué « ❄ congèle le reste » et va au garde-manger pour 12 semaines : les recettes qui le finissent passent en tête |
 | Tests | Uniquement la logique (quantités, budget, composition), jamais l'interface |
 
 ## Résultat des essais de faisabilité (4 décembre 2026)

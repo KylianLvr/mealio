@@ -25,11 +25,31 @@ const NOMS: [RegExp, number][] = [
 /** Les mots qui trahissent un produit frais, même dans un rayon qui se garde. */
 const FRAIS = /\bfrais\b|fra[îi]che|fra[îi]ches|grenade|avocat|guacamole|houmous/i
 
+/** Viande et poisson frais : le reste d'une barquette se congèle. */
+const A_CONGELER = /^(viande\/|poissons-et-fruits-de-mer\/(poisson|fruits-de-mer)$)/
+
+/** Vrai pour la viande et le poisson frais, dont le reste se congèle (3 mois). */
+export function seCongele(produit: Pick<Produit, 'rayon'>): boolean {
+  return A_CONGELER.test(produit.rayon ?? '')
+}
+
+/** Les condiments : ce qu'on utilise par petites doses et qu'on a souvent déjà chez soi. */
+const CONDIMENTS_RAYONS = /^sauces-epices-et-conserves\/(epices|graisses|sauces)/
+const CONDIMENTS_NOMS = /mayonnaise|ketchup|moutarde|sauce|pesto|harissa|vinaigre|huile|tahin|chutney|miel|sucre|cassonade|[ée]pice|curry|paprika|cumin|curcuma|cannelle|muscade|poivre|\bsel\b|bouillon|origan|thym|romarin|herbes|laurier|piment en poudre|ail en poudre|sirop|ma[iï]zena|f[ée]cule|levure/i
+
+/** Vrai pour un condiment qui se garde (sauce, épice, huile, vinaigre, sucre, bouillon…). */
+export function estUnCondiment(produit: Pick<Produit, 'nom' | 'rayon' | 'magasin'>): boolean {
+  if (produit.magasin === 'estimation' || FRAIS.test(produit.nom)) return false
+  return CONDIMENTS_RAYONS.test(produit.rayon ?? '') || CONDIMENTS_NOMS.test(produit.nom)
+}
+
 /**
  * Combien de semaines ce produit se garde une fois entamé, ou null s'il ne se
  * garde pas (produit frais : ses restes ne vont pas au garde-manger).
+ * La viande et le poisson frais se congèlent : 12 semaines.
  */
 export function semainesDeConservation(produit: Pick<Produit, 'nom' | 'rayon' | 'magasin'>): number | null {
+  if (seCongele(produit)) return 12
   if (produit.magasin === 'estimation' || FRAIS.test(produit.nom)) return null
   const rayon = produit.rayon ?? ''
   for (const [motif, semaines] of RAYONS) if (motif.test(rayon)) return semaines
