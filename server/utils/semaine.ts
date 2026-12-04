@@ -191,7 +191,8 @@ export function quantiteLisible(ligne: LigneAchat): string {
 }
 
 const NOMS_MAGASINS: Record<Magasin, { nom: string, site: string }> = {
-  colruyt: { nom: 'Colruyt', site: 'colruyt.be (Collect&Go)' },
+  // Les courses en ligne Colruyt se font sur Collect&Go (retrait ou livraison), pas sur colruyt.be.
+  colruyt: { nom: 'Colruyt', site: 'Collect&Go (https://www.collectandgo.be), le service de courses en ligne de Colruyt,' },
   aldi: { nom: 'Aldi', site: 'aldi.be' },
   delhaize: { nom: 'Delhaize', site: 'delhaize.be' },
 }
@@ -222,6 +223,8 @@ export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: s
   }
   const consignes = reglages.magasin === 'colruyt'
     ? [
+        'Va sur https://www.collectandgo.be (et non sur colruyt.be, où l\'on ne peut pas commander) et connecte-toi à mon compte.',
+        'Je veux être livré à domicile : si le site demande un mode de retrait, choisis la livraison à domicile, mais ne réserve aucun créneau.',
         'Les noms viennent d\'Aldi : choisis chez Colruyt le produit équivalent le moins cher (marque Boni de préférence), dans un format proche.',
         'Pour les fruits et légumes, prends la quantité indiquée ou le plus petit conditionnement qui la couvre.',
       ]

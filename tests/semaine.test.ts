@@ -58,7 +58,8 @@ describe('texteExport', () => {
   const achats = { lignes: [achat({})], total: 1, totalUtilise: 0.4, manquants: [{ recette: 'A', ingredient: 'Sumac' }], placard: ['Sel'] }
   test('pour Colruyt : équivalents, interdiction de payer, placard et manquants', () => {
     const texte = texteExport(achats, { ...REGLAGES_PAR_DEFAUT, budget: 50 }, ['Pâtes'])
-    expect(texte).toContain('colruyt.be')
+    expect(texte).toContain('https://www.collectandgo.be')
+    expect(texte).toContain('livraison à domicile')
     expect(texte).toContain('équivalent le moins cher')
     expect(texte).toContain('Ne valide PAS la commande et ne paie PAS')
     expect(texte).toContain('- Crème (MILSANI) : 1 paquet de 250 g — pour Crème épaisse')
