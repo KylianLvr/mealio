@@ -32,7 +32,7 @@ Plan validé le 4 décembre 2026. Toutes les étapes sont faites. Delhaize a ét
 | Semaines | Chaque recette garde toutes ses semaines. L'écran Recettes montre la semaine en cours ; « Semaines précédentes » ouvre les archives, datées comme chez HelloFresh (du samedi au vendredi). La semaine Mealio commence le dimanche à 18 h |
 | Mise à jour automatique | Chaque dimanche à 19 h, tâche planifiée `local.mealio.actualisation` (`scripts/actualiser.ts`), même si Mealio est fermé ; notification à la fin. Journal : `~/Library/Logs/Mealio/actualisation.log` |
 | App Mac | `scripts/installer-mac.sh` installe `/Applications/Mealio.app` (site sur http://localhost:3456, reconstruit si le code a changé) et la tâche du dimanche |
-| Partage | Sur un PC Windows, `dist/Mealio-Windows.zip`, fabriqué par `scripts/faire-zip-windows.sh` : sa propre copie, ses propres données |
+| Partage | Sur un PC Windows, `dist/Mealio-Windows.zip`, fabriqué par `scripts/faire-zip-windows.sh`, installe une copie indépendante, avec ses propres données |
 | Envois de la liste | Sur la liste validée : « Faire mes courses avec Aside » (lance `aside exec` avec le texte, après confirmation ; pas pour Aldi), « Envoyer dans Notes » (note iCloud → téléphone), « Copier pour l'IA » |
 | Correction de prix | Depuis la liste de courses ; elle valide aussi le produit pour ses ingrédients. Chez le magasin choisi lui-même, les prix lus priment |
 | Budget | Le site compose seul le menu sous le budget réglé avant, en comptant les paquets entiers à acheter |
