@@ -6,6 +6,7 @@ import {
 import { type Choix, type LigneRecette, type RecetteChiffree, chiffrerRecette } from './cout'
 import type { TypeRecette } from './hellofresh'
 import { indexer, proposer } from './rapprochement'
+import { proposerRemplacants } from './remplacements'
 
 /**
  * Prépare la fonction qui dit, pour un ingrédient, quel produit utiliser :
@@ -22,10 +23,17 @@ export function preparerChoix(base: Base): (nom: string) => Choix {
     if (!choix) {
       const ingredient = connus.get(nom)
       if (ingredient?.auPlacard) choix = { statut: 'placard', produit: null }
+      else if (ingredient?.sansLui) choix = { statut: 'sans', produit: null }
       else if (ingredient?.lien) choix = { statut: 'valide', produit: ingredient.lien }
       else {
         const proposition = proposer(nom, index, 1)[0]
-        choix = proposition ? { statut: 'provisoire', produit: proposition.produit } : { statut: 'manquant', produit: null }
+        // Rien au nom proche : on prend le meilleur remplaçant (guanciale → lardons…).
+        const remplacant = proposition ? undefined : proposerRemplacants(nom, index, 1)[0]
+        choix = proposition
+          ? { statut: 'provisoire', produit: proposition.produit }
+          : remplacant
+            ? { statut: 'provisoire', produit: remplacant.produit, remplacant: true }
+            : { statut: 'manquant', produit: null }
       }
       dejaCalcules.set(nom, choix)
     }

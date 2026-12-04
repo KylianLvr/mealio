@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   type Produit, enregistrerFiche, enregistrerMenu, enregistrerProduits, listerIngredientsDistincts,
-  listerProduitsAvecPrix, mettreAuPlacard, ouvrirBase, retirerLien, semerEstimations, semerPlacard, sortirDuPlacard, validerLien,
+  creerProduitPerso, listerProduitsAvecPrix, mettreAuPlacard, nePlusSePasserDe, ouvrirBase, retirerLien, semerEstimations, semerPlacard,
+  sePasserDe, sortirDuPlacard, validerLien,
 } from '../server/utils/base'
 import { ESTIMATIONS_DE_DEPART } from '../server/utils/frais'
 import { decouperIngredient } from '../server/utils/hellofresh'
@@ -128,8 +129,8 @@ describe('base : estimations et liens', () => {
   test('les ingrédients distincts sont comptés, les plus utilisés d\'abord', () => {
     const { base } = baseAvecRecette()
     expect(listerIngredientsDistincts(base)).toEqual([
-      { nom: 'Oignon', utilisations: 2, auPlacard: false, lien: null },
-      { nom: 'Crème épaisse', utilisations: 1, auPlacard: false, lien: null },
+      { nom: 'Oignon', utilisations: 2, auPlacard: false, sansLui: false, lien: null },
+      { nom: 'Crème épaisse', utilisations: 1, auPlacard: false, sansLui: false, lien: null },
     ])
   })
 
@@ -179,6 +180,23 @@ describe('base : estimations et liens', () => {
     expect(base.prepare('select valeur from reglages where cle = \'placard.seme\'').get()).toBeUndefined()
   })
 
+  test('« je m\'en passe » puis revenir dessus', () => {
+    const { base, maintenant } = baseAvecRecette()
+    expect(sePasserDe(base, 'Oignon', maintenant)).toBe(true)
+    expect(sePasserDe(base, 'Licorne', maintenant)).toBe(false)
+    expect(listerIngredientsDistincts(base)[0]).toMatchObject({ nom: 'Oignon', sansLui: true })
+    nePlusSePasserDe(base, 'Oignon')
+    expect(listerIngredientsDistincts(base)[0]!.sansLui).toBe(false)
+  })
+
+  test('« mettre un prix » crée un produit à ton prix et le relie', () => {
+    const { base, maintenant } = baseAvecRecette()
+    expect(creerProduitPerso(base, 'Crème épaisse', 1.5, maintenant)).toBe(true)
+    expect(listerIngredientsDistincts(base).find((i) => i.nom === 'Crème épaisse')!.lien)
+      .toMatchObject({ magasin: 'perso', nom: 'Crème épaisse', prix: 1.5, conditionnement: 'ton prix' })
+    expect(creerProduitPerso(base, 'Licorne', 1, maintenant)).toBe(false)
+  })
+
   test('refuse un lien vers un produit ou un ingrédient inconnu', () => {
     const { base, maintenant } = baseAvecRecette()
     expect(validerLien(base, 'Oignon', 'aldi', 'inexistant', maintenant)).toBe(false)
@@ -202,7 +220,7 @@ describe('versions de la base', () => {
 
       const base = ouvrirBase(chemin)
       expect(listerProduitsAvecPrix(base)).toMatchObject([{ nom: 'Crème', prix: 1.5, poidsPieceG: null }])
-      expect((base.prepare('pragma user_version').get() as any).user_version).toBe(6)
+      expect((base.prepare('pragma user_version').get() as any).user_version).toBe(7)
       expect(base.prepare('select count(*) as n from placard').get()).toEqual({ n: 0 })
       base.close()
 

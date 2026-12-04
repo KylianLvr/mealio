@@ -120,11 +120,13 @@ export interface LigneRecette extends Quantite {
  * (meilleure proposition du site, pas encore validée), « placard » (hors budget)
  * ou « manquant » (aucun produit trouvé).
  */
-export type Statut = 'valide' | 'provisoire' | 'placard' | 'manquant'
+export type Statut = 'valide' | 'provisoire' | 'placard' | 'sans' | 'manquant'
 
 export interface Choix {
   statut: Statut
   produit: Produit | null
+  /** Vrai si le produit est un remplaçant (aucun produit au nom proche n'existait). */
+  remplacant?: boolean
 }
 
 export interface LigneChiffree {
@@ -166,7 +168,8 @@ export function chiffrerRecette(
     const { statut, produit } = choisir(ligne.nom)
     const quantite = ligne.quantite === null ? null : ligne.quantite * facteur
     const base = { brut: ligne.brut, nom: ligne.nom, quantite, unite: ligne.unite }
-    if (statut === 'placard') return { ...base, statut, produit: null, cout: 0, fiabilite: 'ok' }
+    // Au placard ou « je m'en passe » : rien à acheter, rien à compter.
+    if (statut === 'placard' || statut === 'sans') return { ...base, statut, produit: null, cout: 0, fiabilite: 'ok' }
 
     const resultat = produit ? coutLigne({ quantite, unite: ligne.unite }, produit) : null
     if (!resultat) {

@@ -88,7 +88,7 @@ export function lireCandidats(base: Base, choisir = preparerChoix(base)): Candid
     const complete = sesLignes.every((l) => {
       if (l.quantite === null) return true
       const choix = choisir(l.nom)
-      return choix.statut === 'placard' || choix.produit !== null
+      return choix.statut === 'placard' || choix.statut === 'sans' || choix.produit !== null
     })
     return { id: r.id, nom: r.nom, portions: r.portions ?? 2, lignes: sesLignes, type: r.type, complete }
   })

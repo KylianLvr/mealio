@@ -6,13 +6,16 @@
 interface Produit {
   magasin: string, id: string, nom: string, marque?: string | null, conditionnement?: string | null,
   prix: number | null, prixDeBase: number | null, uniteDeBase: string | null, poidsPieceG: number | null, prixCorrige: boolean
+  remplacant?: boolean
 }
-interface Ligne { cle: string, rayon: string, quantite: string, produit: Produit, ingredients: string[], cout: number, provisoire: boolean }
+interface Ligne {
+  cle: string, rayon: string, quantite: string, produit: Produit, ingredients: string[], cout: number, provisoire: boolean, remplacant: boolean
+}
 interface Vue {
   reglages: { budget: number, magasin: string }
   valide: boolean
   coches: string[]
-  achats: { lignes: Ligne[], total: number, manquants: { ingredient: string }[], placard: string[] }
+  achats: { lignes: Ligne[], total: number, manquants: { ingredient: string }[], placard: string[], sans: string[] }
   export: string
 }
 
@@ -45,7 +48,11 @@ function ouvrirCorrection(l: Ligne) {
 
 // Choisir un autre produit pour un ingrédient (ou pour un ingrédient resté sans prix).
 const choixProduit = reactive({ cle: null as string | null, ingredients: [] as string[], recherche: '', resultats: [] as Produit[] })
-async function chercher(texte: string) {
+async function chercher(texte: string, ingredient?: string) {
+  if (ingredient) {
+    choixProduit.resultats = await $fetch<Produit[]>('/api/produits', { query: { ingredient } })
+    return
+  }
   choixProduit.resultats = texte.trim().length < 2 ? [] : await $fetch<Produit[]>('/api/produits', { query: { q: texte } })
 }
 async function ouvrirChoix(cle: string, ingredients: string[]) {
@@ -55,12 +62,12 @@ async function ouvrirChoix(cle: string, ingredients: string[]) {
     return
   }
   Object.assign(choixProduit, { cle, ingredients, recherche: '', resultats: [] })
-  await chercher(ingredients[0] ?? '')
+  await chercher('', ingredients[0])
 }
 let minuteurRecherche: ReturnType<typeof setTimeout> | undefined
 watch(() => choixProduit.recherche, (texte) => {
   clearTimeout(minuteurRecherche)
-  minuteurRecherche = setTimeout(() => chercher(texte || choixProduit.ingredients[0] || ''), 300)
+  minuteurRecherche = setTimeout(() => (texte ? chercher(texte) : chercher('', choixProduit.ingredients[0])), 300)
 })
 async function choisirProduit(p: Produit) {
   for (const ingredient of choixProduit.ingredients) {
@@ -76,6 +83,37 @@ async function dejaALaMaison() {
   choixProduit.cle = null
   await refresh()
 }
+// Ingrédients sans produit : les remplaçants sont proposés d'office, sans rien taper.
+const remplacantsManquants = ref<Record<string, Produit[]>>({})
+watch(manquants, async (liste) => {
+  const resultats = await Promise.all(liste.map((ingredient) => $fetch<Produit[]>('/api/produits', { query: { ingredient } })))
+  remplacantsManquants.value = Object.fromEntries(liste.map((ingredient, i) => [ingredient, resultats[i] ?? []]))
+}, { immediate: true })
+
+async function choisirPour(ingredient: string, p: Produit) {
+  await $fetch('/api/liens', { method: 'POST', body: { ingredient, magasin: p.magasin, produitId: p.id } })
+  await refresh()
+}
+async function mePasserDe(ingredient: string) {
+  await $fetch('/api/sans', { method: 'POST', body: { ingredient } })
+  await refresh()
+}
+async function nePlusMePasserDe(ingredient: string) {
+  await $fetch('/api/sans', { method: 'DELETE', query: { ingredient } })
+  await refresh()
+}
+const prixSaisi = reactive<Record<string, string>>({})
+const erreurPrix = ref<string | null>(null)
+async function mettreUnPrix(ingredient: string) {
+  try {
+    await $fetch('/api/produits/perso', { method: 'POST', body: { ingredient, prix: prixSaisi[ingredient] } })
+    erreurPrix.value = null
+    await refresh()
+  } catch {
+    erreurPrix.value = ingredient
+  }
+}
+
 const detailProduit = (p: Produit) => [p.marque, p.conditionnement].filter(Boolean).join(' · ')
 const prixProduit = (p: Produit) => (p.prix !== null ? euros(p.prix) : p.prixDeBase !== null ? `${euros(p.prixDeBase)}/${p.uniteDeBase}` : '')
 const unitePrix = (p: Produit) => (p.prixDeBase !== null && p.uniteDeBase ? `€ / ${p.uniteDeBase}` : '€ le paquet')
@@ -135,7 +173,11 @@ const texteVisible = ref(false)
             <button class="nom" type="button" title="Choisir un autre produit" @click.prevent="ouvrirChoix(l.cle, l.ingredients)">
               {{ l.produit.nom }}<span v-if="l.provisoire" class="a-verifier" title="Choisi par le site : clique pour vérifier">•</span>
             </button>
-            <span class="gris">{{ l.quantite }}<template v-if="l.ingredients[0] !== l.produit.nom"> · pour {{ l.ingredients.join(', ') }}</template></span>
+            <span class="gris">
+              {{ l.quantite }}
+              <template v-if="l.remplacant"> · <b class="remplace">remplace</b> {{ l.ingredients.join(', ') }}</template>
+              <template v-else-if="l.ingredients[0] !== l.produit.nom"> · pour {{ l.ingredients.join(', ') }}</template>
+            </span>
           </span>
         </label>
         <button class="cout" title="Corriger le prix" @click="correction.cle === l.cle ? (correction.cle = null) : ouvrirCorrection(l)">
@@ -156,7 +198,7 @@ const texteVisible = ref(false)
               v-for="p in choixProduit.resultats.filter((x) => x.id !== l.produit.id).slice(0, 4)" :key="p.magasin + p.id"
               class="produit" @click="choisirProduit(p)"
             >
-              <b>{{ p.nom }}</b><small>{{ detailProduit(p) }}</small><span class="prix">{{ prixProduit(p) }}</span>
+              <b>{{ p.nom }}</b><small>{{ p.remplacant ? 'remplaçant · ' : '' }}{{ detailProduit(p) }}</small><span class="prix">{{ prixProduit(p) }}</span>
             </button>
           </div>
           <input v-model="choixProduit.recherche" placeholder="Chercher un autre produit…">
@@ -169,23 +211,38 @@ const texteVisible = ref(false)
     </section>
 
     <p v-if="vue?.valide && vue?.achats.placard.length" class="note">Déjà au placard : {{ vue.achats.placard.join(', ') }}.</p>
+    <p v-if="vue?.valide && vue?.achats.sans.length" class="note">
+      Tu t'en passes :
+      <span v-for="(s, i) in vue.achats.sans" :key="s">{{ i ? ', ' : '' }}{{ s }} <button class="lien annuler" title="Ne plus s'en passer" @click="nePlusMePasserDe(s)">↺</button></span>
+    </p>
     <section v-if="vue?.valide && manquants.length" class="rayon verre">
-      <h2>Sans produit trouvé</h2>
-      <div v-for="m in manquants" :key="m" class="article">
-        <span class="texte">
-          <button class="nom" type="button" @click="ouvrirChoix(`manquant|${m}`, [m])">{{ m }}</button>
-          <span class="gris">clique pour choisir un produit</span>
-        </span>
-        <span />
+      <h2>Introuvables au magasin</h2>
+      <div v-for="m in manquants" :key="m" class="introuvable">
+        <b>{{ m }}</b>
+        <div v-if="remplacantsManquants[m]?.length" class="propositions">
+          <span class="gris">Remplacer par :</span>
+          <button v-for="p in remplacantsManquants[m]!.slice(0, 3)" :key="p.magasin + p.id" class="produit" @click="choisirPour(m, p)">
+            <b>{{ p.nom }}</b><small>{{ detailProduit(p) }}</small><span class="prix">{{ prixProduit(p) }}</span>
+          </button>
+        </div>
+        <span v-else class="gris">Aucun remplaçant trouvé.</span>
+        <div class="boutons">
+          <button class="lien" @click="mePasserDe(m)">Je m'en passe</button>
+          <form class="prix-perso" @submit.prevent="mettreUnPrix(m)">
+            <span class="gris">ou mettre un prix :</span>
+            <input v-model="prixSaisi[m]" inputmode="decimal" placeholder="1,50"> €
+            <button class="lien" type="submit">OK</button>
+            <span v-if="erreurPrix === m" class="erreur">prix invalide</span>
+          </form>
+          <button class="lien discret" @click="ouvrirChoix(`manquant|${m}`, [m])">Chercher autre chose</button>
+        </div>
         <div v-if="choixProduit.cle === `manquant|${m}`" class="choix">
+          <input v-model="choixProduit.recherche" placeholder="Chercher un produit…">
           <div class="propositions">
-            <button v-for="p in choixProduit.resultats.slice(0, 4)" :key="p.magasin + p.id" class="produit" @click="choisirProduit(p)">
+            <button v-for="p in choixProduit.resultats.slice(0, 5)" :key="p.magasin + p.id" class="produit" @click="choisirProduit(p)">
               <b>{{ p.nom }}</b><small>{{ detailProduit(p) }}</small><span class="prix">{{ prixProduit(p) }}</span>
             </button>
-            <span v-if="!choixProduit.resultats.length" class="gris">Aucun produit au nom proche : cherche autrement.</span>
           </div>
-          <input v-model="choixProduit.recherche" placeholder="Chercher un produit…">
-          <span class="boutons"><button class="lien" @click="dejaALaMaison">Je l'ai déjà à la maison</button></span>
         </div>
       </div>
     </section>
@@ -217,6 +274,15 @@ h2 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing
 .produit:hover { border-color: var(--vert); }
 .produit small { color: var(--texte-doux); font-size: 12px; }
 .produit .prix { color: var(--orange); font-weight: 700; font-size: 13px; }
+.remplace { color: var(--orange); font-weight: 700; }
+.introuvable { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--bord); }
+.introuvable:last-child { border-bottom: 0; }
+.introuvable .propositions { align-items: center; }
+.introuvable .boutons { flex-wrap: wrap; gap: 14px; }
+.prix-perso { display: inline-flex; align-items: center; gap: 6px; }
+.prix-perso input { width: 64px; padding: 5px 8px; border-radius: 8px; border: 1.5px solid var(--bord); font: inherit; }
+.discret { color: var(--texte-doux); font-weight: 600; }
+.annuler { font-size: 13px; padding: 0 2px; }
 .choix input { padding: 9px 14px; border-radius: 999px; border: 1.5px solid var(--bord); font: inherit; background: #fff; }
 .choix input:focus { outline: none; border-color: var(--vert); }
 .article.coche .texte { opacity: .4; text-decoration: line-through; }

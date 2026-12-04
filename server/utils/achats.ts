@@ -32,6 +32,8 @@ export interface LigneAchat {
   fiabilite: Fiabilite
   /** Vrai si le produit est une proposition du site, pas encore validée. */
   provisoire: boolean
+  /** Vrai si c'est un remplaçant : aucun produit au nom proche n'existait. */
+  remplacant: boolean
 }
 
 export interface IngredientManquant {
@@ -49,6 +51,8 @@ export interface ListeAchats {
   manquants: IngredientManquant[]
   /** Ingrédients que tu as au placard : ni achetés ni comptés. */
   placard: string[]
+  /** Ingrédients dont tu as choisi de te passer. */
+  sans: string[]
 }
 
 /** Calcule la liste d'achats d'un menu pour un nombre de personnes. */
@@ -58,13 +62,18 @@ export function calculerAchats(
   const parProduit = new Map<string, LigneAchat>()
   const manquants: IngredientManquant[] = []
   const placard = new Set<string>()
+  const sans = new Set<string>()
 
   for (const recette of recettes) {
     const facteur = recette.portions > 0 ? personnes / recette.portions : 1
     for (const ligne of recette.lignes) {
-      const { statut, produit } = choisir(ligne.nom)
+      const { statut, produit, remplacant } = choisir(ligne.nom)
       if (statut === 'placard') {
         placard.add(ligne.nom)
+        continue
+      }
+      if (statut === 'sans') {
+        sans.add(ligne.nom)
         continue
       }
       const besoin = produit
@@ -80,13 +89,14 @@ export function calculerAchats(
       const cle = `${produit.magasin}|${produit.id}`
       const achat = parProduit.get(cle) ?? {
         produit, ingredients: [], recettes: [], besoin: 0, unite: besoin.unite, paquets: null,
-        cout: 0, coutUtilise: 0, fiabilite: 'ok' as Fiabilite, provisoire: false,
+        cout: 0, coutUtilise: 0, fiabilite: 'ok' as Fiabilite, provisoire: false, remplacant: false,
       }
       achat.besoin += besoin.quantite
       if (!achat.ingredients.includes(ligne.nom)) achat.ingredients.push(ligne.nom)
       if (!achat.recettes.includes(recette.nom)) achat.recettes.push(recette.nom)
       if (besoin.fiabilite === 'approximatif') achat.fiabilite = 'approximatif'
       if (statut === 'provisoire') achat.provisoire = true
+      if (remplacant) achat.remplacant = true
       parProduit.set(cle, achat)
     }
   }
@@ -117,5 +127,6 @@ export function calculerAchats(
     totalUtilise: auCentime(lignes.reduce((somme, l) => somme + l.coutUtilise, 0)),
     manquants,
     placard: [...placard].sort((a, b) => a.localeCompare(b)),
+    sans: [...sans].sort((a, b) => a.localeCompare(b)),
   }
 }

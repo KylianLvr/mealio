@@ -117,7 +117,15 @@ const SCHEMA_V6 = `
   alter table recettes add column details text;
 `
 
-const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6]
+/** Version 7 : les ingrédients dont tu te passes (introuvables, jamais achetés ni comptés). */
+const SCHEMA_V7 = `
+  create table sans_lui (
+    ingredient text primary key,
+    ajoute_le  text not null
+  );
+`
+
+const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7]
 
 /** Ouvre la base (« :memory: » pour les tests) et l'amène à la dernière version. */
 export function ouvrirBase(chemin: string): Base {
@@ -327,7 +335,8 @@ export type Famille = 'aldi' | 'delhaize'
 export const familleDe = (magasin: Magasin): Famille => (magasin === 'delhaize' ? 'delhaize' : 'aldi')
 
 /** Les magasins dont les produits servent pour une famille ; « estimation » = tes prix de départ des produits frais. */
-const SOURCES: Record<Famille, string[]> = { aldi: ['aldi', 'estimation'], delhaize: ['delhaize', 'estimation'] }
+// « perso » : les produits dont tu as tapé le prix toi-même.
+const SOURCES: Record<Famille, string[]> = { aldi: ['aldi', 'estimation', 'perso'], delhaize: ['delhaize', 'estimation', 'perso'] }
 
 /** Le magasin où tu fais tes courses cette semaine (Colruyt par défaut). */
 export function lireMagasinChoisi(base: Base): Magasin {
@@ -374,12 +383,12 @@ function versProduit(l: any, magasinChoisi: string): Produit {
 /** Les produits utilisables pour estimer un coût : ceux qui ont un prix. */
 export function listerProduitsAvecPrix(base: Base): Produit[] {
   const magasin = lireMagasinChoisi(base)
-  const [premiere, seconde] = SOURCES[familleDe(magasin)]
+  const [premiere, seconde, troisieme] = SOURCES[familleDe(magasin)]
   return (base.prepare(`
     select ${COLONNES_PRODUIT} from produits p ${JOINTURE_CORRECTIONS}
-    where p.magasin in (?, ?) and (p.prix is not null or p.prix_base is not null or c.prix_corrige is not null)
+    where p.magasin in (?, ?, ?) and (p.prix is not null or p.prix_base is not null or c.prix_corrige is not null)
     order by p.magasin, p.nom
-  `).all(premiere!, seconde!) as any[]).map((l) => versProduit(l, magasin))
+  `).all(premiere!, seconde!, troisieme!) as any[]).map((l) => versProduit(l, magasin))
 }
 
 /**
@@ -449,6 +458,8 @@ export interface IngredientDistinct {
   utilisations: number
   /** Vrai si tu l'as toujours à la maison : il ne comptera pas dans le budget. */
   auPlacard: boolean
+  /** Vrai si tu as choisi de t'en passer : ni acheté ni compté. */
+  sansLui: boolean
   lien: Produit | null
 }
 
@@ -456,9 +467,11 @@ export interface IngredientDistinct {
 export function listerIngredientsDistincts(base: Base): IngredientDistinct[] {
   const magasin = lireMagasinChoisi(base)
   const lignes = base.prepare(`
-    select i.nom as ingredient, count(*) as utilisations, pl.ingredient is not null as au_placard, ${COLONNES_PRODUIT}
+    select i.nom as ingredient, count(*) as utilisations, pl.ingredient is not null as au_placard,
+      sl.ingredient is not null as sans_lui, ${COLONNES_PRODUIT}
     from ingredients i
     left join placard pl on pl.ingredient = i.nom
+    left join sans_lui sl on sl.ingredient = i.nom
     left join liens l on l.ingredient = i.nom and l.famille = ?
     left join produits p on p.magasin = l.magasin and p.id = l.produit_id
     ${JOINTURE_CORRECTIONS}
@@ -469,6 +482,7 @@ export function listerIngredientsDistincts(base: Base): IngredientDistinct[] {
     nom: l.ingredient,
     utilisations: l.utilisations,
     auPlacard: Boolean(l.au_placard),
+    sansLui: Boolean(l.sans_lui),
     lien: l.id ? versProduit(l, magasin) : null,
   }))
 }
@@ -482,6 +496,30 @@ export function mettreAuPlacard(base: Base, ingredient: string, maintenant: Date
 
 export function sortirDuPlacard(base: Base, ingredient: string): void {
   base.prepare('delete from placard where ingredient = ?').run(ingredient)
+}
+
+/** « Je m'en passe » : l'ingrédient ne sera ni acheté ni compté. Rend faux si aucune recette ne l'utilise. */
+export function sePasserDe(base: Base, ingredient: string, maintenant: Date): boolean {
+  if (!base.prepare('select 1 from ingredients where nom = ?').get(ingredient)) return false
+  base.prepare('insert or ignore into sans_lui (ingredient, ajoute_le) values (?, ?)').run(ingredient, maintenant.toISOString())
+  return true
+}
+
+export function nePlusSePasserDe(base: Base, ingredient: string): void {
+  base.prepare('delete from sans_lui where ingredient = ?').run(ingredient)
+}
+
+/**
+ * « Mettre un prix » : crée un produit à ton prix pour un ingrédient introuvable
+ * (un paquet = ce dont la recette a besoin) et le relie à l'ingrédient.
+ */
+export function creerProduitPerso(base: Base, ingredient: string, prix: number, maintenant: Date): boolean {
+  if (!base.prepare('select 1 from ingredients where nom = ?').get(ingredient)) return false
+  const id = `perso-${ingredient.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
+  enregistrerProduits(base, 'perso', 'perso', [
+    { id, nom: ingredient, marque: null, conditionnement: 'ton prix', prix, prixDeBase: null, uniteDeBase: null },
+  ], maintenant)
+  return validerLien(base, ingredient, 'perso', id, maintenant)
 }
 
 /**
