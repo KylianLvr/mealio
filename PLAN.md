@@ -2,13 +2,13 @@
 
 Site personnel qui compose le menu de la semaine à partir de recettes du web, sous un budget maximum, puis produit la liste de courses pour le magasin choisi.
 
-Plan validé le 4 décembre 2026. Toutes les étapes sont faites ; Delhaize est bloqué de son côté (voir l'étape 8).
+Plan validé le 4 décembre 2026. Toutes les étapes sont faites. Delhaize a été abandonné (voir l'étape 8).
 
 ## Ce que fait le site
 
 1. **Réglages de la semaine** : budget maximum, nombre de personnes, nombre de repas, types de recettes (rapide, classique, longue), magasin (Colruyt ou Aldi).
 2. **Menu composé seul** : le site pioche dans sa réserve de recettes et propose un menu qui tient dans le budget, en gaspillant le moins possible. Chaque recette peut être verrouillée ou remplacée ; « Recomposer » donne un autre menu.
-3. **Produits du magasin** : chaque ingrédient est relié à un produit. Le site propose, tu valides une fois, il retient (séparément pour Delhaize et pour Aldi/Colruyt).
+3. **Produits du magasin** : chaque ingrédient est relié à un produit. Le site propose, tu valides une fois, il retient.
 4. **Liste de courses** : paquets entiers à acheter, par rayon, à cocher, total face au budget, sans ce qui est au placard. Un prix se corrige d'un clic.
 5. **Export pour une IA** : la liste sort en texte prêt à donner à une IA qui remplit le panier. Elle n'a pas le droit de valider la commande ni de payer.
 
@@ -26,7 +26,7 @@ Plan validé le 4 décembre 2026. Toutes les étapes sont faites ; Delhaize est 
 | Prix Colruyt | Estimés à partir des prix Aldi (Colruyt bloque la lecture), corrigés à la main ; le vrai total se lit dans le panier Colruyt |
 | Prix Aldi | Lus chaque semaine dans les rayons aldi.be |
 | Prix Delhaize | Abandonné : Delhaize refuse les requêtes du serveur de Mealio (filtre volontaire, non contourné). Le code serveur reste, il n'est plus proposé à l'écran |
-| Fruits et légumes frais | Aldi ne publie pas leur prix : table de départ au kilo, marquée « estimation », corrigée à la main. Delhaize, lui, les publie |
+| Fruits et légumes frais | Aldi ne publie pas leur prix : table de départ au kilo, marquée « estimation », corrigée à la main. |
 | Correction de prix | Depuis la liste de courses ; elle valide aussi le produit pour ses ingrédients. Chez le magasin choisi lui-même, les prix lus priment |
 | Budget | Le site compose seul le menu sous le budget réglé avant, en comptant les paquets entiers à acheter |
 | Coût d'une recette | Part réellement utilisée de chaque produit |
@@ -42,7 +42,7 @@ Plan validé le 4 décembre 2026. Toutes les étapes sont faites ; Delhaize est 
 - **Marmiton et HelloFresh** : les deux publient leurs recettes dans le format standard. Lecture réussie.
 - **Colruyt** : refuse toute lecture automatique (page « AntiBot » avec captcha). Blocage volontaire du magasin, non contourné. D'où les prix estimés.
 - **Aldi** : 76 sous-rayons lus, environ 2 200 produits dont 2 000 avec prix. Les fruits et légumes vendus au poids n'ont pas de prix.
-- **Delhaize** : sa recherche de produits (celle de sa page « Rechercher ») donne nom, marque, prix, prix au kilo ou à la pièce et format, fruits et légumes compris, quand on l'interroge depuis le terminal. Mais son filtre d'accès refuse les requêtes envoyées par Node, le moteur du serveur de Mealio (« Access Denied »), comme il refuse un faux en-tête de navigateur. C'est un filtre volontaire contre certains clients automatiques : Mealio ne cherche pas la variante qui passerait. Le code et les tests Delhaize restent en place ; le choix est désactivé à l'écran.
+- **Delhaize** : sa recherche de produits (celle de sa page « Rechercher ») donne nom, marque, prix, prix au kilo ou à la pièce et format, fruits et légumes compris, quand on l'interroge depuis le terminal. Mais son filtre d'accès refuse les requêtes envoyées par Node, le moteur du serveur de Mealio (« Access Denied »), comme il refuse un faux en-tête de navigateur. C'est un filtre volontaire contre certains clients automatiques : Mealio ne cherche pas la variante qui passerait. Delhaize a ensuite été abandonné, Colruyt restant le magasin principal ; son code et ses tests restent en place.
 
 ## Étapes de construction
 
@@ -59,7 +59,7 @@ Plan validé le 4 décembre 2026. Toutes les étapes sont faites ; Delhaize est 
   - [x] 5f. Prix et poids d'une pièce corrigeables à la main
 - [x] 6. Composition du menu sous budget (paquets entiers partagés entre recettes), placard et anti-gaspillage
 - [x] 7. Liste de courses et export pour l'IA acheteuse
-- [x] 8. Essai Delhaize fait : lecture possible depuis le terminal, refusée depuis le serveur → choix désactivé. Aldi choisissable comme magasin (prix lus)
+- [x] 8. Essai Delhaize fait : lecture possible depuis le terminal, refusée depuis le serveur → Delhaize abandonné. Aldi choisissable comme magasin (prix lus)
 
 ## Comment ça marche
 
