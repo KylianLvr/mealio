@@ -17,7 +17,8 @@ Plan validé le 4 décembre 2026. Toutes les étapes sont faites. Delhaize a ét
 | Sujet | Décision |
 |---|---|
 | Usage | Une seule personne, sur le Mac, sans compte |
-| Recettes | Le menu HelloFresh de la semaine, plus environ 25 recettes **Jow** et 25 **Marmiton** ajoutées chaque semaine, toutes mélangées à égalité (pas de filtre par site ; le site est écrit sur la photo). Choisies comme « plats du quotidien, simples et bien notés » : plat principal, 3 à 12 ingrédients, 45 min au plus, une photo, note de 4/5 au moins (20 avis Jow, 10 Marmiton). Écartés : desserts, sauces, marinades, plats de fête (homard, Saint-Jacques…), recettes pour robot (Thermomix, Cookeo). Une recette Jow ou Marmiton dont un ingrédient est introuvable n'est pas proposée. Pas d'import par lien |
+| Recettes | Le menu HelloFresh de la semaine uniquement (choix du 10 décembre 2026 : plus simple). Jow et Marmiton ne sont plus ajoutés à la liste ; leur lecteur reste dans le code, éteint (`AUTRES_SITES_ACTIFS`). Pas d'import par lien |
+| Recettes revisitées | Chaque dimanche, après les prix, Claude (commande `claude` de l'utilisateur, modèle Sonnet, sans aucun outil) relit les recettes dont un ingrédient est introuvable, remplacé faute de mieux ou propre à la box. Il juge lui-même : ce qui se trouve en supermarché reste ; mélanges d'épices de la box, viandes marinées ou rares, sauces rares sont remplacés par des ingrédients courants, et les étapes réécrites. Mealio contrôle la réponse (seuls les ingrédients signalés peuvent changer, unités connues, pas de balise ni de lien) et garde l'originale. La carte porte « ✎ Revisitée » ; la fiche liste les changements et permet de revoir l'originale. Sans `claude`, les recettes restent telles quelles. « Trouvable » = jugement de Claude + catalogue Aldi : le catalogue Collect&Go n'est pas lisible |
 | Réserve | Actualisée une fois par semaine, à la première ouverture du site de la semaine. Les recettes des semaines précédentes sont gardées |
 | Types | Rapide (20 min max), classique (25 à 35 min), longue (40 min et plus), d'après le temps total HelloFresh |
 | Filtre | Une recette dont un ingrédient n'a aucun prix n'est proposée que s'il n'y a pas assez d'autres recettes |
@@ -54,7 +55,8 @@ Plan validé le 4 décembre 2026. Toutes les étapes sont faites. Delhaize a ét
 ## Résultat des essais de faisabilité (4 décembre 2026)
 
 - **Marmiton, Jow et HelloFresh** : publient leurs recettes dans le format standard (schema.org/Recipe). Lecture réussie. Jow liste ses 3 800 recettes dans son plan de site ; Marmiton ses plats principaux sur environ 30 pages.
-- **Recettes Colruyt et Foodbag** (box repas du groupe Colruyt) : refusent la lecture automatique (page « AntiBot » chez Colruyt, protection DataDome et recettes chargées par JavaScript chez Foodbag). Non contourné.
+- **Recettes Colruyt** : page « AntiBot », non contournée. **Foodbag** (box repas du groupe Colruyt) : sa page menu se lit, mais ne donne ni quantités d'ingrédients ni étapes, et ses prix sont ceux de la box : inutilisable pour une liste de courses.
+- **Prix Colruyt officiels** : aucune source publique (pas d'API, Open Prices n'a que 29 prix). Les vrais prix ne peuvent venir que des paniers Collect&Go de l'utilisateur.
 - **Colruyt** : refuse toute lecture automatique (page « AntiBot » avec captcha). Blocage volontaire du magasin, non contourné. D'où les prix estimés.
 - **Aldi** : 76 sous-rayons lus, environ 2 200 produits dont 2 000 avec prix. Les fruits et légumes vendus au poids n'ont pas de prix.
 - **Delhaize** : sa recherche de produits (celle de sa page « Rechercher ») donne nom, marque, prix, prix au kilo ou à la pièce et format, fruits et légumes compris, quand on l'interroge depuis le terminal. Mais son filtre d'accès refuse les requêtes envoyées par Node, le moteur du serveur de Mealio (« Access Denied »), comme il refuse un faux en-tête de navigateur. C'est un filtre volontaire contre certains clients automatiques : Mealio ne cherche pas la variante qui passerait. Delhaize a ensuite été abandonné, Colruyt restant le magasin principal ; son code et ses tests restent en place.
@@ -82,6 +84,7 @@ Plan validé le 4 décembre 2026. Toutes les étapes sont faites. Delhaize a ét
 - `server/utils/recettes-web.ts` : lit une recette Jow ou Marmiton, découpe ses lignes d'ingrédients écrites librement et dit si elle convient (aucun appel réseau).
 - `server/utils/aldi.ts` et `server/utils/delhaize.ts` : lisent les réponses d'Aldi et de Delhaize (aucun appel réseau).
 - `server/utils/base.ts` : la base SQLite (`data/mealio.db`, hors git), ses versions, produits, liens, placard et corrections.
+- `server/utils/revision.ts` et `scripts/revisiter.ts` : quoi revisiter, la demande à Claude, le contrôle de sa réponse ; `bun scripts/revisiter.ts --essai` montre ce qui serait envoyé.
 - `server/utils/reserve.ts` : décide quand actualiser et enchaîne menu, fiches de recettes, puis les recettes Jow et Marmiton de la semaine (celles écartées sont retenues pour ne pas relire leur page).
 - `server/utils/catalogue.ts` : lit les prix Aldi (par rayon) ou Delhaize (par ingrédient).
 - `server/utils/frais.ts` : prix de départ des produits frais et placard de départ.

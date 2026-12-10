@@ -7,6 +7,7 @@ import type { UniteBesoin } from './cout'
 import { semainesDeConservation } from './garde-manger'
 import type { DetailsRecette, FicheRecette, Menu, TypeRecette } from './hellofresh'
 import type { RecetteWeb } from './recettes-web'
+import type { Revision } from './revision'
 
 export type Base = DatabaseSync
 
@@ -168,7 +169,23 @@ const SCHEMA_V10 = `
   alter table recettes add column avis integer;
 `
 
-const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10]
+/**
+ * Version 11 : les recettes revisitées. Pour chaque recette relue : « revisitee »
+ * (avec ses ingrédients, ses étapes et la liste de ce qui a changé) ou « inchangee ».
+ * La recette d'origine reste intacte dans ses tables.
+ */
+const SCHEMA_V11 = `
+  create table revisions (
+    recette_id  text primary key references recettes(id) on delete cascade,
+    statut      text not null,
+    ingredients text not null default '[]',
+    etapes      text not null default '[]',
+    changements text not null default '[]',
+    faite_le    text not null
+  );
+`
+
+const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11]
 
 /** Ouvre la base (« :memory: » pour les tests) et l'amène à la dernière version. */
 export function ouvrirBase(chemin: string): Base {
@@ -782,4 +799,33 @@ export function marquerAAcheter(base: Base, cle: string, acheter: boolean): void
   if (acheter) cles.add(cle)
   else cles.delete(cle)
   ecrireReglage(base, CLE_A_ACHETER, JSON.stringify([...cles]))
+}
+
+/** Enregistre le résultat de la relecture d'une recette : revisitée (avec son contenu) ou inchangée (null). */
+export function enregistrerRevision(base: Base, recetteId: string, revision: Revision | null, maintenant: Date): void {
+  base.prepare(`
+    insert into revisions (recette_id, statut, ingredients, etapes, changements, faite_le) values (?, ?, ?, ?, ?, ?)
+    on conflict(recette_id) do update set statut = excluded.statut, ingredients = excluded.ingredients,
+      etapes = excluded.etapes, changements = excluded.changements, faite_le = excluded.faite_le
+  `).run(recetteId, revision ? 'revisitee' : 'inchangee', JSON.stringify(revision?.ingredients ?? []),
+    JSON.stringify(revision?.etapes ?? []), JSON.stringify(revision?.changements ?? []), maintenant.toISOString())
+}
+
+/** Les recettes revisitées, par identifiant. */
+export function lireRevisions(base: Base): Map<string, Revision> {
+  const lignes = base.prepare("select recette_id, ingredients, etapes, changements from revisions where statut = 'revisitee'").all() as any[]
+  const revisions = new Map<string, Revision>()
+  for (const l of lignes) {
+    try {
+      revisions.set(l.recette_id, { ingredients: JSON.parse(l.ingredients), etapes: JSON.parse(l.etapes), changements: JSON.parse(l.changements) })
+    } catch {
+      // revision illisible : on garde la recette d'origine
+    }
+  }
+  return revisions
+}
+
+/** Les recettes déjà relues (revisitées ou jugées bonnes telles quelles). */
+export function recettesRelues(base: Base): Set<string> {
+  return new Set((base.prepare('select recette_id from revisions').all() as { recette_id: string }[]).map((l) => l.recette_id))
 }

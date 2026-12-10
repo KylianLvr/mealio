@@ -9,6 +9,7 @@ import { familleDe, lireMagasinChoisi, ouvrirBase, semerEstimations, semerPlacar
 import { actualiserCatalogue, actualiserCatalogueDelhaize } from '../server/utils/catalogue'
 import { ESTIMATIONS_DE_DEPART, PLACARD_DE_DEPART } from '../server/utils/frais'
 import { type Outils, actualiserReserve } from '../server/utils/reserve'
+import { revisiter } from './revisiter'
 
 // Même dossier de données que le site : MEALIO_DONNEES, sinon « data » à côté du projet.
 const donnees = process.env.MEALIO_DONNEES || join(import.meta.dir, '..', 'data')
@@ -46,9 +47,17 @@ try {
     console.log('Magasin Delhaize : prix non mis à jour par la tâche planifiée.')
     void actualiserCatalogueDelhaize
   }
-  const ajoutees = recettes.nouvelles + recettes.autresSites.jow + recettes.autresSites.marmiton
-  notifier('Mealio', ajoutees
-    ? `${ajoutees} nouvelles recettes (HelloFresh, Jow, Marmiton) t'attendent pour la semaine.`
+  // Après les prix : Claude revisite les recettes aux ingrédients trop précis (sans effet sans « claude »).
+  let revisitees = 0
+  try {
+    const bilan = await revisiter(base)
+    revisitees = bilan.revisitees
+    console.log(`Revisite : ${bilan.revisitees} revisitées, ${bilan.inchangees} bonnes telles quelles, ${bilan.enEchec} en échec.`)
+  } catch (erreur) {
+    console.error(`Revisite en échec : ${erreur instanceof Error ? erreur.message : erreur}`)
+  }
+  notifier('Mealio', recettes.nouvelles
+    ? `${recettes.nouvelles} nouvelles recettes t'attendent pour la semaine${revisitees ? `, dont ${revisitees} revisitées` : ''}.`
     : 'Recettes et prix à jour pour la semaine.')
 } catch (erreur) {
   const message = erreur instanceof Error ? erreur.message : String(erreur)

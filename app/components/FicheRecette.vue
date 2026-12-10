@@ -9,6 +9,7 @@ interface Ligne {
 interface Fiche {
   id: string, nom: string, sousTitre: string | null, image: string | null, minutes: number | null,
   source: string, note: number | null, avis: number | null
+  revisitee: boolean, aUneRevision: boolean, changements: { avant: string, apres: string, raison: string }[]
   personnes: number, total: number, manquants: number, lignes: Ligne[]
   details: {
     etapes?: { numero: number, consignes: string[], photos: string[] }[]
@@ -25,9 +26,13 @@ const emit = defineEmits<{ fermer: [], action: [] }>()
 
 const fiche = ref<Fiche | null>(null)
 const erreur = ref(false)
-watch(() => [props.id, props.personnes], async () => {
+// Une recette revisitée s'ouvre dans sa version revisitée ; on peut revoir l'originale.
+const originale = ref(false)
+watch(() => [props.id, props.personnes, originale.value], async () => {
   try {
-    fiche.value = await $fetch<Fiche>(`/api/recettes/${encodeURIComponent(props.id)}`, { query: { personnes: props.personnes } })
+    fiche.value = await $fetch<Fiche>(`/api/recettes/${encodeURIComponent(props.id)}`, {
+      query: { personnes: props.personnes, ...(originale.value ? { originale: 1 } : {}) },
+    })
   } catch {
     erreur.value = true
   }
@@ -62,6 +67,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', surEchap))
         </header>
 
         <div class="contenu">
+          <section v-if="fiche.aUneRevision" class="revisite">
+            <template v-if="fiche.revisitee">
+              <h3>✎ Recette revisitée <small>avec des ingrédients courants</small></h3>
+              <ul>
+                <li v-for="c in fiche.changements" :key="c.avant">
+                  <s>{{ c.avant }}</s> → <b>{{ c.apres || 'retiré' }}</b><span v-if="c.raison" class="raison"> · {{ c.raison }}</span>
+                </li>
+              </ul>
+              <button class="lien" @click="originale = true">Voir la recette d'origine</button>
+            </template>
+            <template v-else>
+              <h3>Recette d'origine</h3>
+              <button class="lien" @click="originale = false">← Revenir à la version revisitée</button>
+            </template>
+          </section>
           <div class="chiffres">
             <div><small>Temps total</small><b>⏱ {{ fiche.minutes ?? '?' }} min</b></div>
             <div v-if="valeur('Calories')"><small>Calories</small><b>🔥 {{ Math.round(valeur('Calories')!.valeur) }} kcal</b></div>
@@ -182,4 +202,10 @@ td { padding: 9px 14px; border-bottom: 1px solid var(--bord); font-size: 14.5px;
 td:last-child { text-align: right; font-weight: 600; }
 tr:last-child td { border-bottom: 0; }
 .pied-action { position: sticky; bottom: 0; padding: 14px 26px; background: rgba(246, 244, 238, .9); backdrop-filter: blur(12px); border-top: 1px solid var(--bord); display: flex; justify-content: flex-end; }
+.revisite { background: var(--vert-clair); border-radius: 14px; padding: 14px 18px; margin-bottom: 18px; }
+.revisite h3 { margin: 0 0 8px; }
+.revisite ul { margin: 0 0 8px; padding-left: 18px; }
+.revisite li { margin: 3px 0; }
+.revisite s { color: var(--texte-doux); }
+.revisite .raison { color: var(--texte-doux); font-size: 13.5px; }
 </style>

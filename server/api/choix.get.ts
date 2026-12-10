@@ -1,7 +1,7 @@
 // Le choix des recettes : ta sélection, son total, et les recettes d'une semaine
 // (la semaine en cours par défaut, « ?semaine=2026-W49 » pour une semaine
 // précédente) classées selon ce qu'elles ajouteraient au total.
-import { listerSemaines, recettesDeLaSemaine } from '../utils/base'
+import { listerSemaines, lireRevisions, recettesDeLaSemaine } from '../utils/base'
 import { listerRecettesChiffrees, preparerChoix } from '../utils/chiffrage'
 import { classerCandidats } from '../utils/choix'
 import { lireCandidats, lireSemaine, stockDeLaSemaine } from '../utils/semaine'
@@ -21,19 +21,20 @@ export default defineEventHandler((event) => {
   const candidats = lireCandidats(base, choisir)
   const classement = classerCandidats(candidats, etat.menu, personnes, budget, choisir, stockDeLaSemaine(base, etat, new Date()))
 
+  const revisitees = lireRevisions(base)
   const recettes = new Map(listerRecettesChiffrees(base, personnes).map((r) => [r.id, r]))
   const carte = (id: string) => {
     const r = recettes.get(id)
     return r && {
       id: r.id, nom: r.nom, sousTitre: r.sousTitre, image: r.image, minutes: r.minutes, type: r.type,
-      etiquettes: r.etiquettes, source: r.source, cout: r.cout.total, complete: candidats.find((c) => c.id === id)?.complete ?? false,
+      etiquettes: r.etiquettes, source: r.source, revisitee: revisitees.has(r.id), cout: r.cout.total, complete: candidats.find((c) => c.id === id)?.complete ?? false,
     }
   }
   // Une recette Jow ou Marmiton dont un ingrédient est introuvable n'est pas proposée :
   // elle paraîtrait moins chère qu'elle n'est, et c'est justement ce qu'on veut éviter.
   const proposable = (id: string) => {
     const r = recettes.get(id)
-    return !!r && (r.source === 'hellofresh' || (candidats.find((c) => c.id === id)?.complete ?? false))
+    return !!r && r.source === 'hellofresh'
   }
   return {
     reglages: etat.reglages,

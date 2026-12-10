@@ -52,6 +52,11 @@ export interface Outils {
 }
 
 /** Combien de recettes de chaque autre site ajouter chaque semaine, et combien de pages lire au plus pour les trouver. */
+/**
+ * Jow et Marmiton ne sont plus ajoutés à la liste (choix du 10 décembre 2026 : on reste
+ * sur HelloFresh, revisité quand un ingrédient est trop précis). Le code reste prêt.
+ */
+export const AUTRES_SITES_ACTIFS = false
 export const PAR_SOURCE = 25
 export const PAGES_MAX_PAR_SOURCE = 45
 export const ADRESSE_JOW = 'https://jow.fr/sitemap.xml'
@@ -172,7 +177,7 @@ export async function actualiserReserve(base: Base, outils: Outils, delaiMs = 15
     outils.suivi?.(position + 1, aLire.length)
   }
 
-  const autresSites = menu.semaine
+  const autresSites = AUTRES_SITES_ACTIFS && menu.semaine
     ? await ajouterAutresSites(base, menu.semaine, outils, delaiMs)
     : { jow: 0, marmiton: 0 }
 

@@ -6,7 +6,7 @@
 type TypeRecette = 'rapide' | 'classique' | 'longue'
 interface Carte {
   id: string, nom: string, sousTitre: string | null, image: string | null, minutes: number | null, type: TypeRecette,
-  etiquettes: string[], source: string, coutAjout: number, partages: number, dansLeBudget: boolean
+  etiquettes: string[], source: string, revisitee: boolean, coutAjout: number, partages: number, dansLeBudget: boolean
   restesUtilises: { produit: string, valeur: number }[], variationRestes: number
 }
 interface Choix {
@@ -83,7 +83,7 @@ async function ajouterDepuisFiche() {
       <div>
         <h1>{{ archive ? 'Recettes d\'une semaine précédente' : 'Les recettes de la semaine' }}</h1>
         <p class="sous-titre">
-          <template v-if="choix?.semaineAffichee">HelloFresh, Jow et Marmiton {{ libelleSemaine(choix.semaineAffichee) }} · </template>
+          <template v-if="choix?.semaineAffichee">Menu HelloFresh {{ libelleSemaine(choix.semaineAffichee) }} · </template>
           ajoute celles qui te tentent : celles qui réutilisent tes ingrédients et tiennent dans ton budget passent en tête.
         </p>
       </div>
@@ -128,7 +128,7 @@ async function ajouterDepuisFiche() {
       <article v-for="c in dansBudget" :key="c.id" class="carte">
         <div class="photo cliquable" @click="ouverte = c.id">
           <img v-if="photo(c.image)" :src="photo(c.image)!" :alt="c.nom" loading="lazy">
-          <span class="site">{{ SITES[c.source] ?? c.source }}</span>
+          <span v-if="c.revisitee" class="site" title="Ingrédients trop précis remplacés par des ingrédients courants">✎ Revisitée</span>
           <span v-if="nombre && c.restesUtilises.length" class="pastille commun" :title="c.restesUtilises.map((r) => `${r.produit} : ${euros(r.valeur)}`).join('\n')">
             ♻ finit {{ c.restesUtilises.slice(0, 2).map((r) => r.produit.toLowerCase()).join(', ') }}<template v-if="c.restesUtilises.length > 2"> +{{ c.restesUtilises.length - 2 }}</template>
           </span>

@@ -1,6 +1,6 @@
 // Chiffrage : réunit les recettes de la base, tes choix de produits et le
 // calcul de coût, pour donner le prix estimé de chaque recette.
-import { lireAAcheter,
+import { lireAAcheter, lireRevisions,
   type Base, type RecetteReserve, lireStock, listerIngredientsDistincts, listerProduitsAvecPrix, listerRecettes,
 } from './base'
 import { type Choix, type LigneRecette, type RecetteChiffree, chiffrerRecette } from './cout'
@@ -57,8 +57,11 @@ export function preparerChoix(base: Base): (nom: string) => Choix {
   }
 }
 
-/** Les lignes d'ingrédients de toutes les recettes, rangées par recette. */
-export function lireLignesParRecette(base: Base): Map<string, LigneRecette[]> {
+/**
+ * Les lignes d'ingrédients de toutes les recettes, rangées par recette. Une recette
+ * revisitée donne ses ingrédients revisités, sauf si on demande les originales.
+ */
+export function lireLignesParRecette(base: Base, originales = false): Map<string, LigneRecette[]> {
   const parRecette = new Map<string, LigneRecette[]>()
   const lignes = base.prepare(
     'select recette_id, brut, nom, quantite, unite from ingredients order by recette_id, position',
@@ -68,6 +71,7 @@ export function lireLignesParRecette(base: Base): Map<string, LigneRecette[]> {
     liste.push({ brut: l.brut, nom: l.nom, quantite: l.quantite, unite: l.unite })
     parRecette.set(l.recette_id, liste)
   }
+  if (!originales) for (const [id, revision] of lireRevisions(base)) if (parRecette.has(id)) parRecette.set(id, revision.ingredients)
   return parRecette
 }
 
@@ -84,10 +88,10 @@ export function listerRecettesChiffrees(base: Base, personnes: number, type?: Ty
 }
 
 /** Le détail chiffré d'une recette, ligne par ligne. Rend null si la recette n'existe pas. */
-export function chiffrerUneRecette(base: Base, recetteId: string, personnes: number): RecetteChiffree | null {
+export function chiffrerUneRecette(base: Base, recetteId: string, personnes: number, originale = false): RecetteChiffree | null {
   const recette = base.prepare('select portions from recettes where id = ?').get(recetteId) as { portions: number | null } | undefined
   if (!recette) return null
-  const lignes = lireLignesParRecette(base).get(recetteId) ?? []
+  const lignes = lireLignesParRecette(base, originale).get(recetteId) ?? []
   return chiffrerRecette(lignes, recette.portions ?? 2, personnes, preparerChoix(base))
 }
 
