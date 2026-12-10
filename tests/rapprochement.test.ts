@@ -260,3 +260,16 @@ describe('erreurs vues sur un vrai panier (bowl de steak à l\'asiatique)', () =
     expect(premier('Sauce pesto')).toBe('Pesto')
   })
 })
+
+describe('gingembre moulu', () => {
+  const index = indexer([produit('Gingembre frais', 7), produit('Gingembre en poudre', 40), produit('Gingembre bio', 9)])
+  const premier = (nom: string) => proposer(nom, index, 1)[0]?.produit.nom
+  test('le gingembre moulu ou en poudre n\'est pas du gingembre frais', () => {
+    expect(premier('Gingembre moulu')).toBe('Gingembre en poudre')
+    expect(premier('Gingembre en poudre')).toBe('Gingembre en poudre')
+  })
+  test('le gingembre frais reste frais', () => {
+    expect(premier('Gingembre frais')).not.toBe('Gingembre en poudre')
+    expect(premier('Gingembre')).not.toBe('Gingembre en poudre')
+  })
+})

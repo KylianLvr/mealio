@@ -100,6 +100,8 @@ const SYNONYMES: [RegExp, string][] = [
   [/fromage (à|a) la grecque|fromage grec\b/i, 'Feta'],
   [/\bdemi-glace\b/i, 'Bouillon'],
   [/^sauce pesto\b/i, 'Pesto'],
+  // « moulu » est d'ordinaire une simple précision, mais le gingembre moulu n'est pas du gingembre frais.
+  [/^gingembre (moulu|en poudre)\b/i, 'Gingembre en poudre'],
   // Les sauces asiatiques qu'Aldi n'a pas : sa sauce pour wok est la plus proche.
   [/^sauce (teriyaki|bulgogi|vietnamienne|de poisson|hoisin|d'huître|au miel et gingembre|asiatique)\b/i, 'Sauce pour wok'],
   [/^sauce (au )?chili\b|^sauce chili douce/i, 'Sauce aigre-douce'],

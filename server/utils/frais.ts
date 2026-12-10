@@ -59,6 +59,8 @@ export const ESTIMATIONS_DE_DEPART: ProduitEstime[] = [
   auKilo('Grenailles', 1.8, 30),
   auKilo('Piment rouge', 12, 15),
   auKilo('Gingembre frais', 7),
+  // Aldi n'en vend pas : un petit pot de 40 g coûte environ 1,60 €.
+  auKilo('Gingembre en poudre', 40),
   // Fruits
   auKilo('Citron', 3, 120),
   auKilo('Citron vert', 5, 70),

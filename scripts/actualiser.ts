@@ -9,6 +9,7 @@ import { familleDe, lireMagasinChoisi, ouvrirBase, semerEstimations, semerPlacar
 import { actualiserCatalogue, actualiserCatalogueDelhaize } from '../server/utils/catalogue'
 import { ESTIMATIONS_DE_DEPART, PLACARD_DE_DEPART } from '../server/utils/frais'
 import { type Outils, actualiserReserve } from '../server/utils/reserve'
+import { attendreReseau } from '../server/utils/reseau'
 import { revisiter } from './revisiter'
 
 // Même dossier de données que le site : MEALIO_DONNEES, sinon « data » à côté du projet.
@@ -36,6 +37,11 @@ function notifier(titre: string, message: string) {
 const debut = new Date()
 console.log(`[${debut.toISOString()}] Mise à jour de Mealio…`)
 try {
+  // Le Mac sort parfois de veille sans connexion : on attend le réseau (jusqu'à 2 heures) avant de commencer.
+  const joignable = () => fetch('https://www.hellofresh.be/', { method: 'HEAD', signal: AbortSignal.timeout(15_000) }).then(() => true)
+  if (!await attendreReseau(joignable, (ms) => { console.log(`Pas de réseau, nouvel essai dans ${Math.round(ms / 1000)} s.`); return outils.pause(ms) })) {
+    throw new Error('pas de connexion à Internet pendant 2 heures')
+  }
   const recettes = await actualiserReserve(base, outils)
   semerPlacard(base, PLACARD_DE_DEPART, new Date())
   console.log(`Menu ${recettes.semaine} : ${recettes.nouvelles} nouvelles recettes, ${recettes.fichesLues} fiches lues, ${recettes.fichesEnEchec} en échec, ${recettes.autresSites.jow} recettes Jow et ${recettes.autresSites.marmiton} Marmiton ajoutées.`)

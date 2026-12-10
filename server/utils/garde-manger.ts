@@ -35,7 +35,7 @@ export function seCongele(produit: Pick<Produit, 'rayon'>): boolean {
 
 /** Les condiments : ce qu'on utilise par petites doses et qu'on a souvent déjà chez soi. */
 const CONDIMENTS_RAYONS = /^sauces-epices-et-conserves\/(epices|graisses|sauces)/
-const CONDIMENTS_NOMS = /mayonnaise|ketchup|moutarde|sauce|pesto|harissa|vinaigre|huile|tahin|chutney|miel|sucre|cassonade|[ée]pice|curry|paprika|cumin|curcuma|cannelle|muscade|poivre|\bsel\b|bouillon|origan|thym|romarin|herbes|laurier|piment en poudre|ail en poudre|sirop|ma[iï]zena|f[ée]cule|levure/i
+const CONDIMENTS_NOMS = /mayonnaise|ketchup|moutarde|sauce|pesto|harissa|vinaigre|huile|tahin|chutney|miel|sucre|cassonade|[ée]pice|curry|paprika|cumin|curcuma|cannelle|muscade|poivre|\bsel\b|bouillon|origan|thym|romarin|herbes|laurier|en poudre|sirop|ma[iï]zena|f[ée]cule|levure/i
 
 /** Vrai pour un condiment qui se garde (sauce, épice, huile, vinaigre, sucre, bouillon…). */
 export function estUnCondiment(produit: Pick<Produit, 'nom' | 'rayon' | 'magasin'>): boolean {
