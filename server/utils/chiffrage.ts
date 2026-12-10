@@ -8,13 +8,41 @@ import type { TypeRecette } from './hellofresh'
 import { indexer, motsCles, proposer } from './rapprochement'
 import { proposerRemplacants } from './remplacements'
 
+type Rapprochements = {
+  cle: string
+  index: ReturnType<typeof indexer>
+  propositions: Map<string, ReturnType<typeof proposer>>
+  remplacants: Map<string, ReturnType<typeof proposerRemplacants>>
+}
+/** Par base ouverte : chercher un produit pour chaque ingrédient est lent, on ne le refait que si les produits ont changé. */
+const memoire = new WeakMap<Base, Rapprochements>()
+
+/**
+ * L'index des produits et les propositions déjà calculées par ingrédient. Gardés d'une
+ * demande à l'autre tant que les produits, leurs prix, tes corrections, le magasin et
+ * l'écart Colruyt n'ont pas changé (sinon chaque page recalculait tout : 17 secondes).
+ */
+function rapprochementsDe(base: Base): Rapprochements {
+  const cle = JSON.stringify([
+    base.prepare('select count(*) as n, max(lu_le) as m from produits').get(),
+    base.prepare('select count(*) as n, max(corrige_le) as m from corrections').get(),
+    base.prepare("select group_concat(valeur, '|') as v from reglages where cle in ('semaine.magasin', 'colruyt.paniers')").get(),
+  ])
+  let connus = memoire.get(base)
+  if (!connus || connus.cle !== cle) {
+    connus = { cle, index: indexer(listerProduitsAvecPrix(base)), propositions: new Map(), remplacants: new Map() }
+    memoire.set(base, connus)
+  }
+  return connus
+}
+
 /**
  * Prépare la fonction qui dit, pour un ingrédient, quel produit utiliser :
  * le placard d'abord, puis le produit que tu as validé, sinon la meilleure
  * proposition du site (provisoire), sinon rien.
  */
 export function preparerChoix(base: Base): (nom: string) => Choix {
-  const index = indexer(listerProduitsAvecPrix(base))
+  const { index, propositions, remplacants } = rapprochementsDe(base)
   // Les produits du garde-manger : à ressemblance proche, on préfère celui qu'on a déjà.
   const enStock = new Set(lireStock(base, new Date()).keys())
   const meilleur = <T extends { note: number, produit: { magasin: string, id: string } }>(liste: T[]): T | undefined =>
@@ -36,14 +64,18 @@ export function preparerChoix(base: Base): (nom: string) => Choix {
       else if (ingredient?.lien) choix = { statut: 'valide', produit: ingredient.lien }
       else {
         const famille = motsCles(nom)[0] ?? ''
-        const proposition = meilleur(proposer(nom, index, 5))
+        let proposees = propositions.get(nom)
+        if (!proposees) propositions.set(nom, proposees = proposer(nom, index, 5))
+        const proposition = meilleur(proposees)
         if (!proposition && PAR_CELLE_DU_PLACARD.has(famille) && famillesAuPlacard.has(famille)) {
           choix = { statut: 'placard', produit: null }
           dejaCalcules.set(nom, choix)
           return choix
         }
         // Rien au nom proche : on prend le meilleur remplaçant (guanciale → lardons…).
-        const remplacant = proposition ? undefined : meilleur(proposerRemplacants(nom, index, 4))
+        let remplacables = proposition ? [] : remplacants.get(nom)
+        if (!remplacables) remplacants.set(nom, remplacables = proposerRemplacants(nom, index, 4))
+        const remplacant = proposition ? undefined : meilleur(remplacables)
         choix = proposition
           ? { statut: 'provisoire', produit: proposition.produit }
           : remplacant
