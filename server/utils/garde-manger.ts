@@ -1,7 +1,8 @@
 // Le garde-manger : ce qui reste, après les courses, dans les paquets qui se
 // gardent (sauces, condiments, épices, riz, pâtes, conserves, surgelés…). La
 // semaine suivante, Mealio y puise d'abord et n'achète que ce qui manque. Les
-// restes frais (fromage, viande, légumes) n'y vont pas : ils ne se gardent pas.
+// restes frais (fromage, viande, légumes) n'y vont pas : ils ne se gardent pas,
+// sauf les légumes de garde (oignons, ail, pommes de terre, carottes, pommes) : 2 semaines.
 import type { Produit } from './base'
 
 /** Rayons Aldi dont les produits se gardent, et combien de semaines une fois entamés. */
@@ -24,6 +25,13 @@ const NOMS: [RegExp, number][] = [
 
 /** Les mots qui trahissent un produit frais, même dans un rayon qui se garde. */
 const FRAIS = /\bfrais\b|fra[îi]che|fra[îi]ches|grenade|avocat|guacamole|houmous/i
+
+/** Les légumes et fruits de garde : entiers et crus, ils tiennent 2 semaines dans un endroit frais. */
+const DE_GARDE = /^(?:\S+ )?(?:oignons?|[ée]chalotes?|ail|gousses? d'ail|pommes? de terre|grenailles|carottes?|panais|pommes?|patates? douces?|courges?|butternut|potimarron)\b/i
+const PLUS_DE_GARDE = /r[âa]p[ée]|coup[ée]|[ée]minc[ée]|nouveaux?|nouvelles?|botte|pur[ée]e|compote|jus|cuit|grenade|en poudre|semoule|chips|frites|croquettes|r[öo]sti/i
+/** Vrai pour un légume ou un fruit de garde, d'après son nom (« BONI carottes fines 500g », « Oignons »). */
+export const estDeGarde = (nom: string) => DE_GARDE.test(nom) && !PLUS_DE_GARDE.test(nom)
+export const SEMAINES_DE_GARDE = 2
 
 /** Viande et poisson frais : le reste d'une barquette se congèle. */
 const A_CONGELER = /^(viande\/|poissons-et-fruits-de-mer\/(poisson|fruits-de-mer)$)/
@@ -50,9 +58,11 @@ export function estUnCondiment(produit: Pick<Produit, 'nom' | 'rayon' | 'magasin
  */
 export function semainesDeConservation(produit: Pick<Produit, 'nom' | 'rayon' | 'magasin'>): number | null {
   if (seCongele(produit)) return 12
+  // Une estimation n'a pas de vrai paquet : son reste n'est pas fiable.
   if (produit.magasin === 'estimation' || FRAIS.test(produit.nom)) return null
   const rayon = produit.rayon ?? ''
   for (const [motif, semaines] of RAYONS) if (motif.test(rayon)) return semaines
   for (const [motif, semaines] of NOMS) if (motif.test(produit.nom)) return semaines
+  if (estDeGarde(produit.nom)) return SEMAINES_DE_GARDE
   return null
 }

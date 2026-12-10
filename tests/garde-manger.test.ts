@@ -70,3 +70,20 @@ describe('garde-manger dans la base', () => {
     expect(b.listerStock(base, maintenant)).toEqual([])
   })
 })
+
+describe('légumes et fruits de garde', () => {
+  const g = (nom: string, magasin = 'perso', rayon: string | null = 'collect-and-go') => semainesDeConservation({ nom, rayon, magasin } as any)
+  test('oignons, ail, pommes de terre, carottes et pommes se gardent 2 semaines', () => {
+    for (const nom of ['Oignons', 'Oignons rouges', 'EVERYDAY Ail 250g', 'Pommes de terre mi-fermes', 'BONI carottes fines 500g', 'BONI pomme jonagold 6pc', 'Panais (en vrac)']) {
+      expect([nom, g(nom)]).toEqual([nom, 2])
+    }
+  })
+  test('pas le reste du frais, ni ce qui est râpé, en botte ou transformé', () => {
+    for (const nom of ['BONI chou blanc rapé 250g', 'BONI Concombre Mini 400g', 'courgettes', 'radis botte', 'Carottes râpées', 'Oignons nouveaux', 'tomates en grappe', 'BONI Pousses d\'épinards 200g']) {
+      expect([nom, g(nom)]).toEqual([nom, null])
+    }
+  })
+  test('une estimation n\'a pas de vrai paquet : rien au garde-manger', () => {
+    expect(g('Oignon', 'estimation', 'frais')).toBeNull()
+  })
+})
