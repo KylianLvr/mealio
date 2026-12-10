@@ -350,7 +350,8 @@ export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: s
       ? ['', `Déjà à la maison, ne pas acheter : ${[...achats.placard, ...dejaLa].join(', ')}.`]
       : []),
     ...(achats.manquants.length
-      ? ['', `À chercher en plus (je n'ai pas de prix) : ${[...new Set(achats.manquants.map((m) => m.ingredient))].join(', ')}.`]
+      ? ['', 'À chercher en plus (je n\'ai pas de prix, prends le plus petit format) :',
+          ...[...new Set(achats.manquants.map((m) => m.ingredient))].map((i) => (reglages.magasin === 'colruyt' ? `- [${repereLigne([i])}] ${i}` : `- ${i}`))]
       : []),
     '',
     reglages.magasin === 'colruyt' ? CONSIGNE_RECAP : 'À la fin, donne-moi le total du panier et la liste de ce que tu as remplacé ou sauté.',

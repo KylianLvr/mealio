@@ -30,6 +30,11 @@ describe('récapitulatif de l\'agent', () => {
       { repere: 'ef56', produit: null },
     ])
   })
+  test('lit aussi un récapitulatif collé sur une seule ligne', () => {
+    const recap = lireRecap('RÉCAPITULATIF MEALIO MEALIO;qa82;EVERYDAY Ail 250g;250 g;1;1,35 MEALIO;dbch;Oignons (vrac);1 pièce;1;0,19 MEALIO;TOTAL;11,84\n\nLes conchiglie, 2,49 €.')
+    expect(recap.total).toBe(11.84)
+    expect(recap.lignes.map((l) => [l.repere, l.produit?.nom, l.produit?.prix])).toEqual([['qa82', 'EVERYDAY Ail 250g', 1.35], ['dbch', 'Oignons (vrac)', 0.19]])
+  })
   test('prix au kilo, au litre ou à la pièce d\'après le contenu', () => {
     expect(prixDeBaseReel('300 g', 6.49)).toEqual({ prixDeBase: 21.63, uniteDeBase: 'kg' })
     expect(prixDeBaseReel('6 pièces', 2.4)).toEqual({ prixDeBase: 0.4, uniteDeBase: 'pièce' })

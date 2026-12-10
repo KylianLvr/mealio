@@ -20,9 +20,18 @@ export default defineEventHandler(async (event) => {
   const base = laBase()
   if (lireSemaine(base).reglages.magasin !== 'colruyt') throw createError({ statusCode: 409, message: 'Seulement pour Colruyt.' })
   const vue = vueSemaine(base)
-  // Le total estimé « base Aldi », avant que les vrais prix ne changent le calcul.
-  const estimeAldi = Math.round((vue.achats.total / ecartColruyt(base)) * 100) / 100
+  // Pour apprendre l'écart Colruyt/Aldi, on ne compare que les lignes présentes des deux côtés
+  // (estimées d'après Aldi et réellement achetées), avant que les vrais prix ne changent le calcul.
+  const estimees = new Map(vue.achats.lignes
+    .filter((l) => l.cout > 0 && (l.produit.magasin === 'aldi' || l.produit.magasin === 'estimation'))
+    .map((l) => [repereLigne(l.ingredients), l.cout]))
+  const ecartAvant = ecartColruyt(base)
+  let estime = 0
+  let reel = 0
+  let comparees = 0
   const parRepere = new Map(vue.achats.lignes.map((l) => [repereLigne(l.ingredients), l.ingredients]))
+  // Les ingrédients sans prix (« à chercher en plus ») ont aussi leur repère.
+  for (const m of vue.achats.manquants) parRepere.set(repereLigne([m.ingredient]), [m.ingredient])
   const maintenant = new Date()
   let prix = 0
   let inconnues = 0
@@ -38,9 +47,17 @@ export default defineEventHandler(async (event) => {
       continue
     }
     const { nom, contenu, prix: prixPaquet } = ligne.produit
+    const estimation = estimees.get(ligne.repere)
+    if (estimation !== undefined) {
+      estime += estimation / ecartAvant
+      reel += ligne.produit.nombre * prixPaquet
+      comparees++
+    }
     if (enregistrerProduitReel(base, ingredients, { nom, contenu, prix: prixPaquet, ...prixDeBaseReel(contenu, prixPaquet) }, maintenant)) prix++
   }
   if (introuvables.length) noterIntrouvables(base, introuvables)
-  const ecart = recap.total !== null && estimeAldi > 0 ? enregistrerPanierReel(base, estimeAldi, recap.total, maintenant) : null
+  const ecart = comparees >= 3 && estime > 0
+    ? enregistrerPanierReel(base, Math.round(estime * 100) / 100, Math.round(reel * 100) / 100, maintenant)
+    : null
   return { prix, introuvables, inconnues, total: recap.total, ecart }
 })

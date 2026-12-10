@@ -34,14 +34,16 @@ export interface Recap {
   total: number | null
 }
 
-const nombre = (texte: string) => Number(texte.replace(/[€\s]/g, '').replace(',', '.'))
+/** Le premier nombre d'un champ (« 1,35 € », « 11,84 »). */
+const nombre = (texte: string) => Number((/\d+(?:[.,]\d+)?/.exec(texte)?.[0] ?? '').replace(',', '.') || Number.NaN)
 
 /** Lit le bloc de récapitulatif dans le texte de l'agent. Les lignes mal formées sont ignorées. */
 export function lireRecap(texte: string): Recap {
   const recap: Recap = { lignes: [], total: null }
   const vus = new Set<string>()
-  for (const brute of texte.split('\n')) {
-    const ligne = brute.replace(/^[\s>*`-]+/, '').replace(/[`*]+$/, '').trim()
+  // Une entrée commence à chaque « MEALIO; » : le texte collé arrive parfois sur une seule ligne.
+  for (const brute of texte.split(/(?=MEALIO\s*[;|])/i)) {
+    const ligne = (brute.split('\n')[0] ?? '').replace(/[`*]+\s*$/, '').trim()
     if (!/^MEALIO\s*[;|]/i.test(ligne)) continue
     const champs = ligne.split(/\s*[;|]\s*/).slice(1)
     const repere = (champs[0] ?? '').replace(/[[\]]/g, '').toLowerCase()

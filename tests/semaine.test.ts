@@ -66,7 +66,7 @@ describe('texteExport', () => {
     expect(texte).toContain('cru s\'il est cuisiné')
     expect(texte).toContain('Budget visé : 50,00 € (mon estimation : 1,00 €)')
     expect(texte).toContain('ne pas acheter : Sel.')
-    expect(texte).toContain('je n\'ai pas de prix) : Sumac.')
+    expect(texte).toContain('- [bl14] Sumac')
   })
   test('pour Aldi : une liste à emporter ; pour Delhaize : les produits exacts', () => {
     const aldi = texteExport(achats, { ...REGLAGES_PAR_DEFAUT, magasin: 'aldi' }, ['Pâtes'])
