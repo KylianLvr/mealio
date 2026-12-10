@@ -65,20 +65,20 @@ describe('corrections de prix', () => {
 })
 
 describe('écart Colruyt appris de tes vrais paniers', () => {
-  test('sans panier, aucun écart ; avec des paniers, le rapport réel / estimé', async () => {
-    const { ecartColruyt, enregistrerPanierReel, lirePaniersReels } = await import('../server/utils/base')
-    const { base, maintenant } = preparer()
+  test('pas d\'écart avant 8 produits comparés, puis la médiane des rapports, bornée', async () => {
+    const { ecartColruyt, enregistrerRapports, lireRapports } = await import('../server/utils/base')
+    const { base } = preparer()
     expect(ecartColruyt(base)).toBe(1)
-    expect(enregistrerPanierReel(base, 57.83, 73.44, maintenant)).toBe(1.27)
-    expect(enregistrerPanierReel(base, 50, 60, maintenant)).toBe(1.238) // (73,44 + 60) / (57,83 + 50)
-    expect(enregistrerPanierReel(base, 0, 60, maintenant)).toBe(1.238) // ignoré
-    expect(lirePaniersReels(base)).toHaveLength(2)
+    expect(enregistrerRapports(base, [1, 0.91, 1.56, 0.6, 0.79, 1.68])).toBe(1) // 6 produits : pas encore
+    expect(enregistrerRapports(base, [1.1, 1.2, 99])).toBe(1.05) // médiane de 8 (99 est ignoré)
+    expect(lireRapports(base)).toHaveLength(8)
+    expect(enregistrerRapports(base, Array(20).fill(2))).toBe(1.3) // jamais plus de +30 %
   })
 
   test('appliqué aux prix Aldi et estimés pour Colruyt, pas à tes prix ni chez Aldi', async () => {
-    const { enregistrerPanierReel } = await import('../server/utils/base')
+    const { enregistrerRapports } = await import('../server/utils/base')
     const { base, maintenant, lire } = preparer()
-    enregistrerPanierReel(base, 100, 125, maintenant) // +25 %
+    enregistrerRapports(base, Array(8).fill(1.25)) // +25 %
     expect(lire('1')).toMatchObject({ prix: 1.25, prixDeBase: 5 })
     corrigerProduit(base, 'aldi', '2', { prix: 0.8 }, maintenant)
     expect(lire('2')).toMatchObject({ prix: 0.8 }) // ton prix : pas d'écart

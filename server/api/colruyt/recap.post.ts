@@ -1,6 +1,6 @@
 // Lit le récapitulatif que l'agent a écrit après avoir rempli le panier Collect&Go :
 // retient le vrai prix de chaque produit, ce qui était introuvable, et le total réel.
-import { ecartColruyt, enregistrerPanierReel, enregistrerProduitReel, noterIntrouvables } from '../../utils/base'
+import { ecartColruyt, enregistrerProduitReel, enregistrerRapports, noterIntrouvables } from '../../utils/base'
 import { lireRecap, prixDeBaseReel, repereLigne } from '../../utils/collectgo'
 import { finDuJournalAside } from '../../utils/mac'
 import { lireSemaine, vueSemaine } from '../../utils/semaine'
@@ -20,15 +20,13 @@ export default defineEventHandler(async (event) => {
   const base = laBase()
   if (lireSemaine(base).reglages.magasin !== 'colruyt') throw createError({ statusCode: 409, message: 'Seulement pour Colruyt.' })
   const vue = vueSemaine(base)
-  // Pour apprendre l'écart Colruyt/Aldi, on ne compare que les lignes présentes des deux côtés
-  // (estimées d'après Aldi et réellement achetées), avant que les vrais prix ne changent le calcul.
-  const estimees = new Map(vue.achats.lignes
-    .filter((l) => l.cout > 0 && (l.produit.magasin === 'aldi' || l.produit.magasin === 'estimation'))
-    .map((l) => [repereLigne(l.ingredients), l.cout]))
+  // Pour apprendre l'écart Colruyt/Aldi : le produit Aldi qui servait d'estimation, avec son prix
+  // au kilo, au litre ou à la pièce sans l'écart déjà appliqué.
   const ecartAvant = ecartColruyt(base)
-  let estime = 0
-  let reel = 0
-  let comparees = 0
+  const estimes = new Map(vue.achats.lignes
+    .filter((l) => (l.produit.magasin === 'aldi' || l.produit.magasin === 'estimation') && l.produit.prixDeBase)
+    .map((l) => [repereLigne(l.ingredients), { prix: l.produit.prixDeBase! / ecartAvant, unite: l.produit.uniteDeBase }]))
+  const rapports: number[] = []
   const parRepere = new Map(vue.achats.lignes.map((l) => [repereLigne(l.ingredients), l.ingredients]))
   // Les ingrédients sans prix (« à chercher en plus ») ont aussi leur repère.
   for (const m of vue.achats.manquants) parRepere.set(repereLigne([m.ingredient]), [m.ingredient])
@@ -47,17 +45,13 @@ export default defineEventHandler(async (event) => {
       continue
     }
     const { nom, contenu, prix: prixPaquet } = ligne.produit
-    const estimation = estimees.get(ligne.repere)
-    if (estimation !== undefined) {
-      estime += estimation / ecartAvant
-      reel += ligne.produit.nombre * prixPaquet
-      comparees++
-    }
-    if (enregistrerProduitReel(base, ingredients, { nom, contenu, prix: prixPaquet, ...prixDeBaseReel(contenu, prixPaquet) }, maintenant)) prix++
+    const reel = prixDeBaseReel(contenu, prixPaquet)
+    const estime = estimes.get(ligne.repere)
+    // Même unité des deux côtés (kilo contre kilo) : le rapport dit si Colruyt est plus cher qu'Aldi.
+    if (estime && reel.prixDeBase && reel.uniteDeBase === estime.unite) rapports.push(reel.prixDeBase / estime.prix)
+    if (enregistrerProduitReel(base, ingredients, { nom, contenu, prix: prixPaquet, ...reel }, maintenant)) prix++
   }
   if (introuvables.length) noterIntrouvables(base, introuvables)
-  const ecart = comparees >= 3 && estime > 0
-    ? enregistrerPanierReel(base, Math.round(estime * 100) / 100, Math.round(reel * 100) / 100, maintenant)
-    : null
+  const ecart = enregistrerRapports(base, rapports)
   return { prix, introuvables, inconnues, total: recap.total, ecart }
 })

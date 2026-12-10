@@ -26,7 +26,7 @@ function rapprochementsDe(base: Base): Rapprochements {
   const cle = JSON.stringify([
     base.prepare('select count(*) as n, max(lu_le) as m from produits').get(),
     base.prepare('select count(*) as n, max(corrige_le) as m from corrections').get(),
-    base.prepare("select group_concat(valeur, '|') as v from reglages where cle in ('semaine.magasin', 'colruyt.paniers')").get(),
+    base.prepare("select group_concat(valeur, '|') as v from reglages where cle in ('semaine.magasin', 'colruyt.rapports')").get(),
   ])
   let connus = memoire.get(base)
   if (!connus || connus.cle !== cle) {

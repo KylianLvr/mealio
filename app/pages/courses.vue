@@ -374,8 +374,8 @@ async function faireAvecAside() {
 
     <section v-if="vue?.valide && vue.reglages.magasin === 'colruyt'" class="colruyt verre">
       <p>
-        <b>Prix Colruyt</b> estimés d'après Aldi<template v-if="vue.colruyt.paniers">, corrigés de {{ ecartTexte }} d'après
-          {{ vue.colruyt.paniers }} vrai{{ vue.colruyt.paniers > 1 ? 's' : '' }} panier{{ vue.colruyt.paniers > 1 ? 's' : '' }}</template>.
+        <b>Prix Colruyt</b> estimés d'après Aldi<template v-if="vue.colruyt.paniers >= 8">, corrigés de {{ ecartTexte }} d'après
+          {{ vue.colruyt.paniers }} produit{{ vue.colruyt.paniers > 1 ? 's' : '' }} comparé{{ vue.colruyt.paniers > 1 ? 's' : '' }} dans tes paniers</template>.
         Commande en ligne : frais Collect&amp;Go en plus (environ 12,95 € : 5,95 € de service et 7,00 € de livraison), hors budget.
       </p>
       <div class="reel recap">

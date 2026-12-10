@@ -517,37 +517,38 @@ function versProduit(l: any, magasinChoisi: string, ecart = 1): Produit {
 }
 
 /**
- * Tes vrais paniers Colruyt : total estimé « base Aldi » (sans écart) et total
- * réellement payé pour les produits. L'écart appris est leur rapport, sur les
- * 6 derniers paniers.
+ * L'écart de prix entre Colruyt et Aldi, appris produit par produit : à chaque vrai
+ * produit Collect&Go, on compare son prix au kilo (ou au litre, à la pièce) à celui du
+ * produit Aldi qui servait d'estimation. On ne compare pas des totaux de paniers : un
+ * paquet entier acheté contre une part estimée fausserait tout.
  */
-export interface PanierReel { date: string, estimeAldi: number, reel: number }
-const CLE_PANIERS = 'colruyt.paniers'
+const CLE_RAPPORTS = 'colruyt.rapports'
+/** En dessous de ce nombre de produits comparés, on n'applique aucun écart. */
+export const RAPPORTS_MINIMUM = 8
 
-export function lirePaniersReels(base: Base): PanierReel[] {
+export function lireRapports(base: Base): number[] {
   try {
-    const liste = JSON.parse(lireReglage(base, CLE_PANIERS) ?? '[]')
-    return Array.isArray(liste) ? liste.filter((p) => p?.estimeAldi > 0 && p?.reel > 0) : []
+    const liste = JSON.parse(lireReglage(base, CLE_RAPPORTS) ?? '[]')
+    return Array.isArray(liste) ? liste.filter((r) => typeof r === 'number' && r > 0.2 && r < 5) : []
   } catch {
     return []
   }
 }
 
-/** L'écart Colruyt/Aldi appris (1 = aucun écart connu). */
+/** L'écart Colruyt/Aldi appris : la médiane des rapports de prix, bornée entre −20 % et +30 % (1 = pas assez de données). */
 export function ecartColruyt(base: Base): number {
-  const recents = lirePaniersReels(base).slice(-6)
-  const estime = recents.reduce((s, p) => s + p.estimeAldi, 0)
-  const reel = recents.reduce((s, p) => s + p.reel, 0)
-  return estime > 0 ? Math.round((reel / estime) * 1000) / 1000 : 1
+  const rapports = lireRapports(base).sort((a, b) => a - b)
+  if (rapports.length < RAPPORTS_MINIMUM) return 1
+  const milieu = rapports.length / 2
+  const mediane = rapports.length % 2 ? rapports[Math.floor(milieu)]! : (rapports[milieu - 1]! + rapports[milieu]!) / 2
+  return Math.round(Math.min(1.3, Math.max(0.8, mediane)) * 100) / 100
 }
 
 const ecartDuMagasin = (base: Base, magasin: string) => (magasin === 'colruyt' ? ecartColruyt(base) : 1)
 
-/** Enregistre un vrai panier. `estimeAldi` est l'estimation sans écart. */
-export function enregistrerPanierReel(base: Base, estimeAldi: number, reel: number, maintenant: Date): number {
-  if (!(estimeAldi > 0) || !(reel > 0)) return ecartColruyt(base)
-  const paniers = [...lirePaniersReels(base), { date: maintenant.toISOString(), estimeAldi, reel }].slice(-20)
-  ecrireReglage(base, CLE_PANIERS, JSON.stringify(paniers))
+/** Ajoute des rapports « prix Colruyt réel / prix Aldi » (les 60 derniers sont gardés). Rend l'écart appris. */
+export function enregistrerRapports(base: Base, rapports: number[]): number {
+  ecrireReglage(base, CLE_RAPPORTS, JSON.stringify([...lireRapports(base), ...rapports.map((r) => Math.round(r * 1000) / 1000)].slice(-60)))
   return ecartColruyt(base)
 }
 

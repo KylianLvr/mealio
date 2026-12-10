@@ -6,7 +6,7 @@ import type { LigneAchat, ListeAchats } from './achats'
 import { type EntreeStock, type Stock, calculerAchats } from './achats'
 import {
   type Base, type Magasin, MAGASINS, ecartColruyt, ecrireMagasinChoisi, ecrireReglage, enregistrerCourses, lireMagasinChoisi,
-  lirePaniersReels, lireReglage, lireStock, listerProduitsAvecPrix, listerStock,
+  lireRapports, lireReglage, lireStock, listerProduitsAvecPrix, listerStock,
 } from './base'
 import { preparerChoix, lireLignesParRecette, listerRecettesChiffrees } from './chiffrage'
 import type { TypeRecette } from './hellofresh'
@@ -424,6 +424,6 @@ export function vueSemaine(base: Base) {
     // Ce que ce Mac sait faire : envoyer dans Notes, confier les courses à Aside.
     possible: { notes: surMac, aside: trouverAside() !== null },
     // Ce que Mealio a appris de tes vrais paniers Colruyt.
-    colruyt: { ecart: ecartColruyt(base), paniers: lirePaniersReels(base).length },
+    colruyt: { ecart: ecartColruyt(base), paniers: lireRapports(base).length },
   }
 }
