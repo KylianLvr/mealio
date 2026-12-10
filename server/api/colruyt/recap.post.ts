@@ -1,7 +1,8 @@
 // Lit le récapitulatif que l'agent a écrit après avoir rempli le panier Collect&Go :
 // retient le vrai prix de chaque produit, ce qui était introuvable, et le total réel.
 import { ecartColruyt, enregistrerProduitReel, enregistrerRapports, noterIntrouvables } from '../../utils/base'
-import { lireRecap, prixDeBaseReel, repereLigne } from '../../utils/collectgo'
+import { lireRecap, prixDeBaseReel, repartirIngredients, repereLigne } from '../../utils/collectgo'
+import { ESTIMATIONS_DE_DEPART } from '../../utils/frais'
 import { finDuJournalAside } from '../../utils/mac'
 import { lireSemaine, vueSemaine } from '../../utils/semaine'
 import { laBase } from '../../utils/service'
@@ -34,22 +35,30 @@ export default defineEventHandler(async (event) => {
   let prix = 0
   let inconnues = 0
   const introuvables: string[] = []
+  // Le poids d'une pièce (une gousse d'ail, une carotte) connu avant la lecture : le vrai produit en hérite.
+  const poidsPiece = (repere: string, ingredients: string[]) =>
+    vue.achats.lignes.find((l) => repereLigne(l.ingredients) === repere)?.produit.poidsPieceG
+    ?? ESTIMATIONS_DE_DEPART.find((e) => ingredients.some((i) => i.toLowerCase() === e.nom.toLowerCase()))?.poidsPieceG
+  const produitsDe = new Map<string, NonNullable<typeof recap.lignes[number]['produit']>[]>()
   for (const ligne of recap.lignes) {
     const ingredients = parRepere.get(ligne.repere)
-    if (!ingredients) {
-      inconnues++
-      continue
-    }
-    if (!ligne.produit) {
-      introuvables.push(...ingredients)
-      continue
-    }
-    const { nom, contenu, prix: prixPaquet } = ligne.produit
-    const reel = prixDeBaseReel(contenu, prixPaquet)
-    const estime = estimes.get(ligne.repere)
-    // Même unité des deux côtés (kilo contre kilo) : le rapport dit si Colruyt est plus cher qu'Aldi.
-    if (estime && reel.prixDeBase && reel.uniteDeBase === estime.unite) rapports.push(reel.prixDeBase / estime.prix)
-    if (enregistrerProduitReel(base, ingredients, { nom, contenu, prix: prixPaquet, ...reel }, maintenant)) prix++
+    if (!ingredients) inconnues++
+    else if (!ligne.produit) introuvables.push(...ingredients)
+    else produitsDe.set(ligne.repere, [...(produitsDe.get(ligne.repere) ?? []), ligne.produit])
+  }
+  for (const [repere, produits] of produitsDe) {
+    const ingredients = parRepere.get(repere)!
+    const estime = estimes.get(repere)
+    // Plusieurs produits pour une ligne : chacun reçoit les ingrédients qui lui ressemblent.
+    const parts = repartirIngredients(ingredients, produits.map((p) => p.nom))
+    produits.forEach((produit, i) => {
+      if (!parts[i]!.length) return
+      const reel = prixDeBaseReel(produit.contenu, produit.prix)
+      // Même unité des deux côtés (kilo contre kilo) : le rapport dit si Colruyt est plus cher qu'Aldi.
+      // Une ligne éclatée en plusieurs produits ne se compare pas : l'estimation n'en visait qu'un.
+      if (produits.length === 1 && estime && reel.prixDeBase && reel.uniteDeBase === estime.unite) rapports.push(reel.prixDeBase / estime.prix)
+      if (enregistrerProduitReel(base, parts[i]!, { nom: produit.nom, contenu: produit.contenu, prix: produit.prix, ...reel }, maintenant, poidsPiece(repere, parts[i]!))) prix++
+    })
   }
   if (introuvables.length) noterIntrouvables(base, introuvables)
   const ecart = enregistrerRapports(base, rapports)

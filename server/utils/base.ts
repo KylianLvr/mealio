@@ -866,12 +866,18 @@ export function noterIntrouvables(base: Base, ingredients: string[]): void {
  */
 export function enregistrerProduitReel(
   base: Base, ingredients: string[], produit: { nom: string, contenu: string, prix: number, prixDeBase: number | null, uniteDeBase: string | null },
-  maintenant: Date,
+  maintenant: Date, poidsPieceG?: number | null,
 ): number {
   const id = `cg-${produit.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
   enregistrerProduits(base, 'perso', 'collect-and-go', [{
     id, nom: produit.nom, marque: null, conditionnement: produit.contenu || 'prix réel', prix: produit.prix,
     prixDeBase: produit.prixDeBase, uniteDeBase: produit.uniteDeBase as any,
   }], maintenant)
+  // Un produit au poids garde le poids d'une pièce de l'estimation qu'il remplace (une gousse d'ail pèse 5 g),
+  // sinon « 4 gousses » seraient comptées comme 4 pièces de poids moyen.
+  if (poidsPieceG && produit.uniteDeBase === 'kg') {
+    const deja = base.prepare("select poids_piece_g from corrections where magasin = 'perso' and produit_id = ?").get(id) as { poids_piece_g: number | null } | undefined
+    if (!deja?.poids_piece_g) corrigerProduit(base, 'perso', id, { poidsPieceG }, maintenant)
+  }
   return ingredients.filter((ingredient) => validerLien(base, ingredient, 'perso', id, maintenant)).length
 }

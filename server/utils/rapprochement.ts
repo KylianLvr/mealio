@@ -102,6 +102,12 @@ const SYNONYMES: [RegExp, string][] = [
   [/^sauce pesto\b/i, 'Pesto'],
   // « moulu » est d'ordinaire une simple précision, mais le gingembre moulu n'est pas du gingembre frais.
   [/^gingembre (moulu|en poudre)\b/i, 'Gingembre en poudre'],
+  // Erreurs vues sur un vrai panier de 9 recettes : beurre végétal → beurre de cacahuètes, spaghetti de
+  // courgette → spaghettis, crème balsamique → crème fraîche, émincés de porc → lard.
+  [/^beurre \[?v[ée]g[ée]tal/i, 'Margarine'],
+  [/^spaghettis? de courgettes?\b/i, 'Courgette'],
+  [/^cr[èe]me (de )?balsamique\b/i, 'Vinaigre balsamique'],
+  [/^[ée]minc[ée]s? de porc\b/i, 'Escalope de porc'],
   // Les sauces asiatiques qu'Aldi n'a pas : sa sauce pour wok est la plus proche.
   [/^sauce (teriyaki|bulgogi|vietnamienne|de poisson|hoisin|d'huître|au miel et gingembre|asiatique)\b/i, 'Sauce pour wok'],
   [/^sauce (au )?chili\b|^sauce chili douce/i, 'Sauce aigre-douce'],

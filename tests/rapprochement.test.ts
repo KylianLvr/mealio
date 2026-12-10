@@ -273,3 +273,22 @@ describe('gingembre moulu', () => {
     expect(premier('Gingembre')).not.toBe('Gingembre en poudre')
   })
 })
+
+describe('erreurs vues sur un vrai panier de 9 recettes', () => {
+  const index = indexer([
+    produit('Beurre de cacahuètes', 5), produit('Margarine tartinable', 2), produit('Spaghettis', 1), produit('Courgette', 2.5),
+    produit('Crème fraîche', 4), produit('Vinaigre balsamique', 6), produit('Tranches de lard de porc', 10), produit('Escalope de porc', 11),
+  ])
+  const premier = (nom: string) => proposer(nom, index, 1)[0]?.produit.nom
+  test('chaque ingrédient tombe sur le bon rayon', () => {
+    expect(premier('Beurre [végétal]')).toBe('Margarine tartinable')
+    expect(premier('Spaghetti de courgette')).toBe('Courgette')
+    expect(premier('Crème balsamique')).toBe('Vinaigre balsamique')
+    expect(premier('Émincés de porc')).toBe('Escalope de porc')
+  })
+  test('sans toucher aux voisins', () => {
+    expect(premier('Spaghetti')).toBe('Spaghettis')
+    expect(premier('Crème fraîche')).toBe('Crème fraîche')
+    expect(premier('Beurre de cacahuètes')).toBe('Beurre de cacahuètes')
+  })
+})

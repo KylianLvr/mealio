@@ -3,7 +3,7 @@ import {
   enregistrerFiche, enregistrerMenu, enregistrerProduitReel, enregistrerRevision, lireIntrouvables, listerIngredientsDistincts,
   mettreAuPlacard, noterIntrouvables, ouvrirBase,
 } from '../server/utils/base'
-import { lireRecap, prixDeBaseReel, repereLigne } from '../server/utils/collectgo'
+import { lireRecap, prixDeBaseReel, repartirIngredients, repereLigne } from '../server/utils/collectgo'
 
 describe('récapitulatif de l\'agent', () => {
   test('le repère ne dépend pas de l\'ordre des ingrédients', () => {
@@ -18,7 +18,8 @@ describe('récapitulatif de l\'agent', () => {
       'MEALIO;ab12;Boni steak de bœuf;300 g;1;6,49',
       '- MEALIO | cd34 | Everyday riz long grain | 1 kg | 2 | 1.29 €',
       'MEALIO;ef56;INTROUVABLE',
-      'MEALIO;ab12;Doublon;1 kg;1;3',
+      'MEALIO;ab12;Boni steak de bœuf;300 g;1;6,49',
+      'MEALIO;ab12;INTROUVABLE',
       'MEALIO;zz99;<script>;1 kg;1;3',
       'MEALIO;gh78;Sans prix;1 kg;1;gratuit',
       'MEALIO;TOTAL;30,70',
@@ -67,5 +68,24 @@ describe('prix réels dans la base', () => {
     noterIntrouvables(base, ['Sumac'])
     noterIntrouvables(base, ['Sumac', 'Labné'])
     expect(lireIntrouvables(base)).toEqual(['Labné', 'Sumac'])
+  })
+})
+
+describe('plusieurs produits pour une même ligne de la liste', () => {
+  const texte = 'MEALIO;prnh;LIMA Avoine Cuisine Bio 200ml;200 ml;1;1,19 MEALIO;prnh;EVERYDAY crème 30%mg brique 20cl;20 cl;1;0,79 '
+    + 'MEALIO;prnh;BORGO CASALE crème de balsamique 250ml;250 ml;1;2,99 MEALIO;prnh;LIMA Avoine Cuisine Bio 200ml;200 ml;1;1,19 MEALIO;TOTAL;4,97'
+  test('les produits différents sont tous gardés, le même répété ne l\'est pas', () => {
+    expect(lireRecap(texte).lignes.map((l) => l.produit?.nom)).toEqual([
+      'LIMA Avoine Cuisine Bio 200ml', 'EVERYDAY crème 30%mg brique 20cl', 'BORGO CASALE crème de balsamique 250ml',
+    ])
+  })
+  test('chaque ingrédient va au produit qui lui ressemble', () => {
+    const produits = lireRecap(texte).lignes.map((l) => l.produit!.nom)
+    expect(repartirIngredients(['Oatly crème d\'avoine BIO', 'Crème liquide', 'Crème balsamique'], produits))
+      .toEqual([['Oatly crème d\'avoine BIO'], ['Crème liquide'], ['Crème balsamique']])
+  })
+  test('un seul produit, ou aucun mot commun : tout va au premier', () => {
+    expect(repartirIngredients(['Cresson', 'Mesclun'], ['BONI roquette sachet 100g'])).toEqual([['Cresson', 'Mesclun']])
+    expect(repartirIngredients(['Cresson'], ['Roquette', 'Mâche'])).toEqual([['Cresson'], []])
   })
 })

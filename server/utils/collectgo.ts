@@ -3,6 +3,7 @@
 // liste ; Mealio le lit ici (aucun appel réseau) pour retenir chaque prix réel
 // et ce qui était introuvable.
 import { taillePaquet } from './cout'
+import { motsCles } from './rapprochement'
 
 /** Un repère court et stable pour une ligne de la liste, tiré de ses ingrédients. */
 export function repereLigne(ingredients: string[]): string {
@@ -52,9 +53,13 @@ export function lireRecap(texte: string): Recap {
       if (total > 0 && total < 2000) recap.total = Math.round(total * 100) / 100
       continue
     }
-    if (!/^[a-z0-9]{4}$/.test(repere) || vus.has(repere)) continue
+    if (!/^[a-z0-9]{4}$/.test(repere)) continue
+    // Une ligne de la liste peut donner plusieurs produits différents ; le même produit répété est ignoré.
+    const cle = `${repere}|${(champs[1] ?? '').trim().toLowerCase()}`
+    if (vus.has(cle) || (vus.has(repere) && /^introuvable/i.test(champs[1] ?? ''))) continue
     if (/^introuvable/i.test(champs[1] ?? '')) {
       vus.add(repere)
+      vus.add(cle)
       recap.lignes.push({ repere, produit: null })
       continue
     }
@@ -63,6 +68,7 @@ export function lireRecap(texte: string): Recap {
     const n = Math.round(nombre(quantite ?? '1')) || 1
     if (!nom || nom.length < 2 || nom.length > 120 || /[<>]|https?:/i.test(nom) || !(p > 0 && p < 500) || n < 1 || n > 50) continue
     vus.add(repere)
+    vus.add(cle)
     recap.lignes.push({ repere, produit: { nom: nom.trim(), contenu: (contenu ?? '').trim().slice(0, 40), nombre: n, prix: Math.round(p * 100) / 100 } })
   }
   return recap
@@ -73,4 +79,26 @@ export function prixDeBaseReel(contenu: string, prix: number): { prixDeBase: num
   const taille = taillePaquet({ conditionnement: contenu.replace(/\bpi[eè]ce\b/i, 'pièces'), prix: null, prixDeBase: null, uniteDeBase: null } as any)
   if (!taille || !(taille.valeur > 0)) return { prixDeBase: null, uniteDeBase: null }
   return { prixDeBase: Math.round((prix / taille.valeur) * 100) / 100, uniteDeBase: taille.unite }
+}
+
+/**
+ * Quand l'agent a mis plusieurs produits pour une même ligne de la liste (la ligne
+ * regroupait des ingrédients différents), rend pour chaque produit les ingrédients
+ * qui lui reviennent : celui dont le nom partage le plus de mots. Sans mot commun,
+ * l'ingrédient va au premier produit.
+ */
+export function repartirIngredients(ingredients: string[], produits: string[]): string[][] {
+  const parts: string[][] = produits.map(() => [])
+  if (!produits.length) return parts
+  const mots = produits.map((p) => new Set(motsCles(p)))
+  for (const ingredient of ingredients) {
+    let meilleur = 0
+    let score = 0
+    mots.forEach((m, i) => {
+      const communs = motsCles(ingredient).filter((mot) => m.has(mot)).length
+      if (communs > score) [meilleur, score] = [i, communs]
+    })
+    parts[meilleur]!.push(ingredient)
+  }
+  return parts
 }
