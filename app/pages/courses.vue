@@ -10,7 +10,7 @@ interface Produit {
 }
 interface Ligne {
   cle: string, rayon: string, quantite: string, produit: Produit, ingredients: string[], cout: number, provisoire: boolean, remplacant: boolean
-  paquets: number | null, depuisStock: number, chezToi: boolean, aAcheter: boolean, aCongeler: boolean
+  paquets: number | null, depuisStock: number, chezToi: boolean, aAcheter: boolean, aCongeler: boolean, minimum?: boolean
 }
 interface Vue {
   reglages: { budget: number, magasin: string }
@@ -279,6 +279,7 @@ async function faireAvecAside() {
               <template v-if="l.remplacant"> · <b class="remplace">remplace</b> {{ l.ingredients.join(', ') }}</template>
               <template v-else-if="l.ingredients[0] !== l.produit.nom"> · pour {{ l.ingredients.join(', ') }}</template>
               <template v-if="l.aCongeler"> · <b class="congeler">❄ congèle le reste</b></template>
+              <template v-if="l.minimum"> · <span title="Prix estimé : ce produit frais se vend au paquet, pas à la part">achat minimum estimé</span></template>
               <button v-if="l.aAcheter" class="lien" title="Ne plus l'acheter pour une petite dose" @click.prevent="marquerAAcheter(l.cle, false)"> · j'en ai finalement</button>
             </span>
           </span>

@@ -52,10 +52,21 @@ export interface LigneAchat {
   aAcheter: boolean
   /** Viande ou poisson dont il restera une partie : à congeler. */
   aCongeler: boolean
+  /** Vrai si le coût est l'achat minimum d'un produit frais estimé, et non la seule part utilisée. */
+  minimum?: boolean
 }
 
 /** En dessous de cette part du paquet, un condiment est « sans doute chez toi ». */
 export const PETITE_DOSE = 0.25
+
+/**
+ * Un produit frais qu'on n'a jamais acheté est estimé au kilo, mais il se vend au paquet :
+ * on compte au moins un pot de 20 g pour une herbe (30 €/kg et plus), et 0,75 € pour un
+ * fruit ou un légume (la médiane constatée sur un vrai panier Collect&Go).
+ */
+export const POT_HERBE_KG = 0.02
+export const ACHAT_MINIMUM_FRAIS = 0.75
+export const achatMinimum = (prixAuKilo: number) => auCentime(prixAuKilo >= 30 ? POT_HERBE_KG * prixAuKilo : ACHAT_MINIMUM_FRAIS)
 
 /** Un reste au garde-manger : produit, quantité et unité (celle du besoin : kg, l, pièce ou paquet). */
 export interface EntreeStock {
@@ -179,6 +190,11 @@ export function calculerAchats(
       } else {
         // Vendu au poids (fruits et légumes) : on paie ce qu'on prend.
         achat.cout = auCentime(aAcheter * prix)
+        if (produit.magasin === 'estimation' && achat.unite === 'kg' && prix > 0 && achat.cout < achatMinimum(prix)) {
+          achat.cout = achatMinimum(prix)
+          achete = achat.cout / prix
+          achat.minimum = true
+        }
       }
     }
     achat.resteApres = Math.max(0, disponible - achat.depuisStock) + Math.max(0, achete - aAcheter)

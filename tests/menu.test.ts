@@ -49,11 +49,23 @@ describe('calculerAchats', () => {
     const parNom = Object.fromEntries(achats.lignes.map((l) => [l.produit.nom, l]))
     expect(parNom['Crème']).toMatchObject({ paquets: 1, cout: 1, coutUtilise: 0.4 })
     expect(parNom['Farfalle']).toMatchObject({ paquets: 1, cout: 1, coutUtilise: 0.4, provisoire: true })
-    expect(parNom['Oignon']).toMatchObject({ paquets: null, cout: 0.18, coutUtilise: 0.18 }) // vendu au poids
-    expect(achats.total).toBe(2.18)
+    // Produit frais estimé au kilo : au moins l'achat minimum, pas seulement la part utilisée.
+    expect(parNom['Oignon']).toMatchObject({ paquets: null, cout: 0.75, coutUtilise: 0.18, minimum: true })
+    expect(parNom['Oignon']!.valeurReste).toBe(0.57)
+    expect(achats.total).toBe(2.75)
     expect(achats.totalUtilise).toBe(0.98)
     expect(achats.placard).toEqual(['Huile'])
     expect(achats.manquants).toEqual([])
+  })
+
+  test('achat minimum d\'un produit frais estimé : un pot pour une herbe, 0,75 € pour un légume', async () => {
+    const { achatMinimum } = await import('../server/utils/achats')
+    expect(achatMinimum(50)).toBe(1) // herbe à 50 €/kg : un pot de 20 g
+    expect(achatMinimum(1.5)).toBe(0.75)
+    // Au-delà du minimum, on paie ce qu'on prend.
+    const beaucoup = calculerAchats([patesCreme], 20, choisir).lignes.find((l) => l.produit.nom === 'Oignon')!
+    expect(beaucoup.cout).toBe(beaucoup.coutUtilise)
+    expect(beaucoup.minimum).toBeUndefined()
   })
 
   test('deux recettes se partagent le même pot', () => {
