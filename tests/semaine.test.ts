@@ -62,7 +62,7 @@ describe('texteExport', () => {
     expect(texte).toContain('livraison à domicile')
     expect(texte).toContain('le moins cher (Boni ou Everyday de préférence)')
     expect(texte).toContain('Ne valide PAS la commande et ne paie PAS')
-    expect(texte).toContain('- 100 g Crème épaisse (pour : A) — repère Aldi : Crème, 1 paquet de 250 g')
+    expect(texte).toContain('- [gisy] 100 g Crème épaisse (pour : A) — repère Aldi : Crème, 1 paquet de 250 g')
     expect(texte).toContain('cru s\'il est cuisiné')
     expect(texte).toContain('Budget visé : 50,00 € (mon estimation : 1,00 €)')
     expect(texte).toContain('ne pas acheter : Sel.')

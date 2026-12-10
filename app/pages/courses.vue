@@ -185,14 +185,18 @@ const ecartTexte = computed(() => {
   const e = vue.value?.colruyt.ecart ?? 1
   return `${e >= 1 ? '+' : ''}${Math.round((e - 1) * 100)} %`
 })
-async function enregistrerTotalReel() {
+// Après la commande : la réponse de l'agent contient le vrai prix de chaque produit.
+async function enregistrerRecap(aside: boolean) {
   try {
-    await $fetch('/api/colruyt/panier', { method: 'POST', body: { reel: totalReel.value } })
+    const r = await $fetch<{ prix: number, introuvables: string[], total: number | null }>(
+      '/api/colruyt/recap', { method: 'POST', body: aside ? { aside: true } : { texte: totalReel.value } })
     totalReel.value = ''
     await refresh()
-    afficher(`✓ Merci : les prochaines estimations Colruyt tiennent compte de ce panier (écart ${ecartTexte.value}).`)
+    afficher(`✓ ${r.prix} prix réel${r.prix > 1 ? 's' : ''} retenu${r.prix > 1 ? 's' : ''}`
+      + (r.introuvables.length ? `, ${r.introuvables.length} introuvable${r.introuvables.length > 1 ? 's' : ''} noté${r.introuvables.length > 1 ? 's' : ''} (${r.introuvables.join(', ')})` : '')
+      + (r.total !== null ? `, total réel ${euros(r.total)}.` : '.'))
   } catch (e: any) {
-    afficher(e?.data?.message ?? 'Total invalide.', true)
+    afficher(e?.data?.message ?? 'Récapitulatif illisible.', true)
   }
 }
 
@@ -374,11 +378,12 @@ async function faireAvecAside() {
           {{ vue.colruyt.paniers }} vrai{{ vue.colruyt.paniers > 1 ? 's' : '' }} panier{{ vue.colruyt.paniers > 1 ? 's' : '' }}</template>.
         Commande en ligne : frais Collect&amp;Go en plus (environ 12,95 € : 5,95 € de service et 7,00 € de livraison), hors budget.
       </p>
-      <form class="reel" @submit.prevent="enregistrerTotalReel">
-        <span>Après ta commande, total réel des produits (hors frais) :</span>
-        <input v-model="totalReel" inputmode="decimal" placeholder="73,44"> €
-        <button class="btn petit" type="submit" :disabled="!totalReel">Enregistrer</button>
-      </form>
+      <div class="reel recap">
+        <span>Quand l'agent a fini, Mealio retient les <b>vrais prix</b> de ton panier pour les semaines suivantes :</span>
+        <button v-if="vue.possible.aside" class="btn petit" type="button" @click="enregistrerRecap(true)">Lire la réponse d'Aside</button>
+        <textarea v-model="totalReel" rows="2" placeholder="…ou colle ici la réponse de l'agent (les lignes « MEALIO;… »)" />
+        <button class="btn petit clair" type="button" :disabled="!totalReel" @click="enregistrerRecap(false)">Enregistrer</button>
+      </div>
     </section>
 
     <template v-if="vue?.valide && vue?.achats.lignes.length">
@@ -444,4 +449,6 @@ h2 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing
 .note { color: var(--texte-doux); font-size: 14px; margin: 6px 0; }
 textarea { width: 100%; height: 280px; margin-top: 8px; border-radius: 12px; border: 1px solid var(--bord); padding: 12px; font: 12.5px/1.5 ui-monospace, Menlo, monospace; color: var(--texte-doux); background: #fff; }
 .congeler { color: #2b7bb9; font-weight: 700; }
+.recap { flex-wrap: wrap; }
+.recap textarea { flex: 1 1 100%; min-height: 54px; }
 </style>

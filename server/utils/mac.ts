@@ -2,7 +2,7 @@
 // Notes, et confier les courses à l'agent du navigateur Aside. Rien de tout ça
 // n'existe ailleurs que sur macOS.
 import { execFile, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, openSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -29,6 +29,21 @@ export function lancerAside(demande: string): boolean {
   const session = spawn(aside, ['exec', demande], { detached: true, stdio: ['ignore', journal, journal] })
   session.unref()
   return true
+}
+
+/** La fin du journal de l'agent Aside (sa dernière réponse s'y trouve), ou '' s'il n'existe pas. */
+export function finDuJournalAside(octets = 200_000): string {
+  const chemin = join(homedir(), 'Library/Logs/Mealio/aside.log')
+  if (!existsSync(chemin)) return ''
+  const fichier = openSync(chemin, 'r')
+  try {
+    const taille = fstatSync(fichier).size
+    const tampon = Buffer.alloc(Math.min(octets, taille))
+    readSync(fichier, tampon, 0, tampon.length, taille - tampon.length)
+    return tampon.toString('utf8')
+  } finally {
+    closeSync(fichier)
+  }
 }
 
 /** Échappe un texte pour le mettre dans du HTML. */

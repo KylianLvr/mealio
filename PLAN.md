@@ -50,6 +50,7 @@ Plan validé le 4 décembre 2026. Toutes les étapes sont faites. Delhaize a ét
 | Technologie | Nuxt 4, Bun, SQLite (`node:sqlite`, rien à installer) |
 | Condiments « sans doute chez toi » | Une petite dose (moins d'un quart du paquet) d'un condiment qui se garde (sauce, mayo, épices, huile, vinaigre, sucre, bouillon) n'est ni achetée ni comptée. Elle s'affiche dans « Vérifie ton placard » sur la page Courses, avec « Je n'en ai pas → l'acheter » (retenu d'une semaine à l'autre) |
 | Viande et poisson | Le reste d'une barquette est marqué « ❄ congèle le reste » et va au garde-manger pour 12 semaines : les recettes qui le finissent passent en tête |
+| Vrais prix Colruyt | Ils viennent de ton propre panier Collect&Go. Chaque ligne de la liste envoyée à l'agent porte un repère (`[ab12]`) ; l'agent termine par un bloc « RÉCAPITULATIF MEALIO » (`MEALIO;repère;produit;contenu;nombre;prix`, ou `INTROUVABLE`, et `MEALIO;TOTAL;…`). Sur la page Courses, « Lire la réponse d'Aside » (ou coller le texte) retient le vrai prix de chaque produit, le relie à ses ingrédients (il remplace l'estimation Aldi, sans écart appliqué), note les introuvables (les recettes concernées sont revisitées au passage suivant) et enregistre le total réel. Seules les lignes `MEALIO;…` sont gardées |
 | Tests | Uniquement la logique (quantités, budget, composition), jamais l'interface |
 
 ## Résultat des essais de faisabilité (4 décembre 2026)

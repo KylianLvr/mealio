@@ -1,0 +1,66 @@
+import { describe, expect, test } from 'bun:test'
+import {
+  enregistrerFiche, enregistrerMenu, enregistrerProduitReel, enregistrerRevision, lireIntrouvables, listerIngredientsDistincts,
+  mettreAuPlacard, noterIntrouvables, ouvrirBase,
+} from '../server/utils/base'
+import { lireRecap, prixDeBaseReel, repereLigne } from '../server/utils/collectgo'
+
+describe('récapitulatif de l\'agent', () => {
+  test('le repère ne dépend pas de l\'ordre des ingrédients', () => {
+    expect(repereLigne(['Riz', 'Ail'])).toBe(repereLigne(['Ail', 'Riz']))
+    expect(repereLigne(['Riz'])).toMatch(/^[a-z0-9]{4}$/)
+    expect(repereLigne(['Riz'])).not.toBe(repereLigne(['Ail']))
+  })
+  test('lit les lignes MEALIO au milieu du texte de l\'agent', () => {
+    const recap = lireRecap([
+      'J\'ai rempli le panier. Total : 30,70 €.',
+      'RÉCAPITULATIF MEALIO',
+      'MEALIO;ab12;Boni steak de bœuf;300 g;1;6,49',
+      '- MEALIO | cd34 | Everyday riz long grain | 1 kg | 2 | 1.29 €',
+      'MEALIO;ef56;INTROUVABLE',
+      'MEALIO;ab12;Doublon;1 kg;1;3',
+      'MEALIO;zz99;<script>;1 kg;1;3',
+      'MEALIO;gh78;Sans prix;1 kg;1;gratuit',
+      'MEALIO;TOTAL;30,70',
+    ].join('\n'))
+    expect(recap.total).toBe(30.7)
+    expect(recap.lignes).toEqual([
+      { repere: 'ab12', produit: { nom: 'Boni steak de bœuf', contenu: '300 g', nombre: 1, prix: 6.49 } },
+      { repere: 'cd34', produit: { nom: 'Everyday riz long grain', contenu: '1 kg', nombre: 2, prix: 1.29 } },
+      { repere: 'ef56', produit: null },
+    ])
+  })
+  test('prix au kilo, au litre ou à la pièce d\'après le contenu', () => {
+    expect(prixDeBaseReel('300 g', 6.49)).toEqual({ prixDeBase: 21.63, uniteDeBase: 'kg' })
+    expect(prixDeBaseReel('6 pièces', 2.4)).toEqual({ prixDeBase: 0.4, uniteDeBase: 'pièce' })
+    expect(prixDeBaseReel('1 pièce', 0.89)).toEqual({ prixDeBase: 0.89, uniteDeBase: 'pièce' })
+    expect(prixDeBaseReel('le paquet', 2)).toEqual({ prixDeBase: null, uniteDeBase: null })
+  })
+})
+
+describe('prix réels dans la base', () => {
+  const preparer = () => {
+    const base = ouvrirBase(':memory:')
+    enregistrerMenu(base, { semaine: '2026-W50', recettes: [{ id: 'r', nom: 'R', sousTitre: null, url: 'u', image: null, minutes: 20, difficulte: 1, type: 'rapide', etiquettes: [] }] })
+    enregistrerFiche(base, 'r', { portions: 2, ingredients: [{ brut: 'Steak', nom: 'Steak', quantite: 200, unite: 'g' }], details: null }, new Date())
+    return base
+  }
+  test('le produit réel est relié à l\'ingrédient, avec son vrai prix', () => {
+    const base = preparer()
+    expect(enregistrerProduitReel(base, ['Steak', 'Inconnu'], { nom: 'Boni steak de bœuf', contenu: '300 g', prix: 6.49, prixDeBase: 21.63, uniteDeBase: 'kg' }, new Date())).toBe(1)
+    expect(listerIngredientsDistincts(base).find((i) => i.nom === 'Steak')!.lien)
+      .toMatchObject({ nom: 'Boni steak de bœuf', prix: 6.49, prixDeBase: 21.63, rayon: 'collect-and-go' })
+  })
+  test('un ingrédient d\'une recette revisitée peut aussi être relié ou mis au placard', () => {
+    const base = preparer()
+    enregistrerRevision(base, 'r', { ingredients: [{ brut: '1 cc Curry en poudre', nom: 'Curry en poudre', quantite: 1, unite: 'cc' }], etapes: [], changements: [] }, new Date())
+    expect(mettreAuPlacard(base, 'Curry en poudre', new Date())).toBe(true)
+    expect(listerIngredientsDistincts(base).find((i) => i.nom === 'Curry en poudre')!.auPlacard).toBe(true)
+  })
+  test('les introuvables s\'accumulent sans doublon', () => {
+    const base = preparer()
+    noterIntrouvables(base, ['Sumac'])
+    noterIntrouvables(base, ['Sumac', 'Labné'])
+    expect(lireIntrouvables(base)).toEqual(['Labné', 'Sumac'])
+  })
+})

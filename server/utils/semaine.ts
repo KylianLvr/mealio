@@ -1,6 +1,7 @@
 // La semaine : tes réglages (budget, personnes, repas, types, magasin), le
 // menu retenu et la liste de courses qui en découle. Tout est rangé dans la
 // table « reglages », sous une seule clé.
+import { CONSIGNE_RECAP, repereLigne } from './collectgo'
 import type { LigneAchat, ListeAchats } from './achats'
 import { type EntreeStock, type Stock, calculerAchats } from './achats'
 import {
@@ -241,6 +242,7 @@ export function libelleRayon(rayon: string | null): string {
   const tete = (rayon ?? '').split('/')[0] ?? ''
   if (tete === 'frais' || tete.startsWith('pommes-de-terre')) return 'Fruits et légumes'
   if (tete === 'delhaize') return 'Produits Delhaize'
+  if (tete === 'collect-and-go') return 'Déjà achetés sur Collect&Go (prix réels)'
   if (!tete) return 'Autres'
   const texte = tete.split('-').map((mot) => ACCENTS[mot] ?? mot).join(' ')
   return texte.charAt(0).toUpperCase() + texte.slice(1)
@@ -299,7 +301,10 @@ export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: s
     if (reglages.magasin === 'colruyt') {
       // Pour Colruyt, on décrit le besoin des recettes : les noms de produits Aldi égarent l'agent.
       const besoins = l.besoins.map((b) => `${quantiteRecette(b.quantite, b.unite)} ${b.ingredient}`).join(' + ')
-      return `- ${besoins} (pour : ${l.recettes.join(', ')}) — repère Aldi : ${l.produit.nom}, ${quantiteLisible(l)}`
+      const indication = l.produit.rayon === 'collect-and-go'
+        ? `déjà acheté : ${l.produit.nom}, ${quantiteLisible(l)}`
+        : `repère Aldi : ${l.produit.nom}, ${quantiteLisible(l)}`
+      return `- [${repereLigne(l.ingredients)}] ${besoins} (pour : ${l.recettes.join(', ')}) — ${indication}`
     }
     const marque = l.produit.marque ? ` (${l.produit.marque})` : ''
     return `- ${l.produit.nom}${marque} : ${quantiteLisible(l)} — pour ${l.ingredients.join(', ')}`
@@ -323,7 +328,7 @@ export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: s
         'Va sur https://www.collectandgo.be (et non sur colruyt.be, où l\'on ne peut pas commander) et connecte-toi à mon compte.',
         'Je veux être livré à domicile : si le site demande un mode de retrait, choisis la livraison à domicile, mais ne réserve aucun créneau.',
         'Chaque ligne décrit ce dont mes recettes ont besoin (quantité totale et nom de l\'ingrédient). Choisis chez Colruyt le produit qui correspond vraiment à cet ingrédient : cru s\'il est cuisiné (pas de viande déjà cuite ou en tranches), nature s\'il n\'est pas précisé (pas fumé, pas aromatisé), le moins cher (Boni ou Everyday de préférence), dans le plus petit format qui couvre la quantité.',
-        'Le « repère Aldi » n\'est qu\'une indication de prix et de format, pas le produit à chercher.',
+        'Le « repère Aldi » n\'est qu\'une indication de prix et de format, pas le produit à chercher. « Déjà acheté » est le produit Colruyt pris la dernière fois : reprends-le s\'il existe encore.',
         'Si l\'ingrédient exact n\'existe pas, prends l\'équivalent le plus proche pour le même usage en cuisine plutôt que de le sauter (ex. « fromage à la grecque » = feta, « haricots noirs » → haricots rouges, « graines de courge » → pépins de courge ou graines de tournesol), et signale-le.',
         'Pour les fruits et légumes, prends la quantité indiquée ou le plus petit conditionnement qui la couvre.',
       ]
@@ -348,7 +353,7 @@ export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: s
       ? ['', `À chercher en plus (je n'ai pas de prix) : ${[...new Set(achats.manquants.map((m) => m.ingredient))].join(', ')}.`]
       : []),
     '',
-    'À la fin, donne-moi le total du panier et la liste de ce que tu as remplacé ou sauté.',
+    reglages.magasin === 'colruyt' ? CONSIGNE_RECAP : 'À la fin, donne-moi le total du panier et la liste de ce que tu as remplacé ou sauté.',
   ].join('\n')
 }
 

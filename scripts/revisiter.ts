@@ -9,7 +9,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
-  type Base, enregistrerRevision, lireDetails, lireReglage, ouvrirBase, recettesDeLaSemaine, recettesRelues,
+  type Base, enregistrerRevision, lireDetails, lireIntrouvables, lireRevisions, lireReglage, ouvrirBase, recettesDeLaSemaine, recettesRelues,
 } from '../server/utils/base'
 import { lireLignesParRecette, preparerChoix } from '../server/utils/chiffrage'
 import {
@@ -57,14 +57,19 @@ export async function revisiter(base: Base, options: { refaire?: boolean, essai?
   const relues = options.refaire ? new Set<string>() : recettesRelues(base)
   const choisir = preparerChoix(base)
   const originales = lireLignesParRecette(base, true)
+  // Une recette déjà relue est reprise si elle contient un ingrédient resté introuvable sur Collect&Go.
+  const introuvables = lireIntrouvables(base)
+  const revisions = lireRevisions(base)
+  const aReprendre = (id: string) => [...(originales.get(id) ?? []), ...(revisions.get(id)?.ingredients ?? [])]
+    .some((l) => introuvables.includes(l.nom) && !(revisions.get(id)?.changements ?? []).some((c) => c.avant === l.nom))
   const recettes = base.prepare("select id, nom, portions from recettes where source = 'hellofresh' and ingredients_lus_le is not null order by nom")
     .all() as { id: string, nom: string, portions: number | null }[]
 
   const aEnvoyer: RecetteARevisiter[] = []
   for (const r of recettes) {
-    if (!deLaSemaine.has(r.id) || relues.has(r.id)) continue
+    if (!deLaSemaine.has(r.id) || (relues.has(r.id) && !aReprendre(r.id))) continue
     const lignes = originales.get(r.id) ?? []
-    const difficiles = ingredientsDifficiles(lignes, choisir)
+    const difficiles = ingredientsDifficiles(lignes, choisir, introuvables)
     bilan.relues++
     if (difficiles.length === 0) {
       // Rien de trop précis : pas besoin de Claude.
@@ -94,7 +99,7 @@ export async function revisiter(base: Base, options: { refaire?: boolean, essai?
   for (let debut = 0; debut < aEnvoyer.length; debut += PAR_LOT) {
     const lot = aEnvoyer.slice(debut, debut + PAR_LOT)
     try {
-      const reponse = lireReponse(await demanderAClaude(claude, construireDemande(lot)))
+      const reponse = lireReponse(await demanderAClaude(claude, construireDemande(lot, introuvables)))
       for (const recette of lot) {
         const sienne = reponse?.recettes.find((x) => x?.id === recette.id)
         if (!sienne || !Array.isArray(sienne.remplacements)) {

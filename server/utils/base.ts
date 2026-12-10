@@ -185,7 +185,20 @@ const SCHEMA_V11 = `
   );
 `
 
-const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11]
+/**
+ * Version 12 : tous les noms d'ingrédients, ceux des recettes d'origine et ceux des
+ * recettes revisitées, pour pouvoir les relier à un produit ou les mettre au placard.
+ */
+const SCHEMA_V12 = `
+  create view tous_ingredients as
+    select nom from ingredients
+    union all
+    select json_extract(j.value, '$.nom') as nom
+    from revisions r, json_each(r.ingredients) j
+    where r.statut = 'revisitee';
+`
+
+const VERSIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12]
 
 /** Ouvre la base (« :memory: » pour les tests) et l'amène à la dernière version. */
 export function ouvrirBase(chemin: string): Base {
@@ -628,7 +641,7 @@ export function listerIngredientsDistincts(base: Base): IngredientDistinct[] {
   const lignes = base.prepare(`
     select i.nom as ingredient, count(*) as utilisations, pl.ingredient is not null as au_placard,
       sl.ingredient is not null as sans_lui, ${COLONNES_PRODUIT}
-    from ingredients i
+    from tous_ingredients i
     left join placard pl on pl.ingredient = i.nom
     left join sans_lui sl on sl.ingredient = i.nom
     left join liens l on l.ingredient = i.nom and l.famille = ?
@@ -648,7 +661,7 @@ export function listerIngredientsDistincts(base: Base): IngredientDistinct[] {
 
 /** Range un ingrédient au placard. Rend faux si aucune recette ne l'utilise. */
 export function mettreAuPlacard(base: Base, ingredient: string, maintenant: Date): boolean {
-  if (!base.prepare('select 1 from ingredients where nom = ?').get(ingredient)) return false
+  if (!base.prepare('select 1 from tous_ingredients where nom = ?').get(ingredient)) return false
   base.prepare('insert or ignore into placard (ingredient, ajoute_le) values (?, ?)').run(ingredient, maintenant.toISOString())
   return true
 }
@@ -659,7 +672,7 @@ export function sortirDuPlacard(base: Base, ingredient: string): void {
 
 /** « Je m'en passe » : l'ingrédient ne sera ni acheté ni compté. Rend faux si aucune recette ne l'utilise. */
 export function sePasserDe(base: Base, ingredient: string, maintenant: Date): boolean {
-  if (!base.prepare('select 1 from ingredients where nom = ?').get(ingredient)) return false
+  if (!base.prepare('select 1 from tous_ingredients where nom = ?').get(ingredient)) return false
   base.prepare('insert or ignore into sans_lui (ingredient, ajoute_le) values (?, ?)').run(ingredient, maintenant.toISOString())
   return true
 }
@@ -673,7 +686,7 @@ export function nePlusSePasserDe(base: Base, ingredient: string): void {
  * (un paquet = ce dont la recette a besoin) et le relie à l'ingrédient.
  */
 export function creerProduitPerso(base: Base, ingredient: string, prix: number, maintenant: Date): boolean {
-  if (!base.prepare('select 1 from ingredients where nom = ?').get(ingredient)) return false
+  if (!base.prepare('select 1 from tous_ingredients where nom = ?').get(ingredient)) return false
   const id = `perso-${ingredient.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
   enregistrerProduits(base, 'perso', 'perso', [
     { id, nom: ingredient, marque: null, conditionnement: 'ton prix', prix, prixDeBase: null, uniteDeBase: null },
@@ -690,7 +703,7 @@ export function validerLien(base: Base, ingredient: string, magasin: string, pro
   const famille = familleDe(lireMagasinChoisi(base))
   if (!SOURCES[famille].includes(magasin)) return false
   const existe = base.prepare(`
-    select 1 where exists (select 1 from ingredients where nom = ?)
+    select 1 where exists (select 1 from tous_ingredients where nom = ?)
       and exists (select 1 from produits where magasin = ? and id = ?)
   `).get(ingredient, magasin, produitId)
   if (!existe) return false
@@ -828,4 +841,36 @@ export function lireRevisions(base: Base): Map<string, Revision> {
 /** Les recettes déjà relues (revisitées ou jugées bonnes telles quelles). */
 export function recettesRelues(base: Base): Set<string> {
   return new Set((base.prepare('select recette_id from revisions').all() as { recette_id: string }[]).map((l) => l.recette_id))
+}
+
+const CLE_INTROUVABLES = 'collectgo.introuvables'
+
+/** Les ingrédients que l'agent n'a pas trouvés sur Collect&Go : à revisiter. */
+export function lireIntrouvables(base: Base): string[] {
+  try {
+    return JSON.parse(lireReglage(base, CLE_INTROUVABLES) ?? '[]')
+  } catch {
+    return []
+  }
+}
+
+export function noterIntrouvables(base: Base, ingredients: string[]): void {
+  ecrireReglage(base, CLE_INTROUVABLES, JSON.stringify([...new Set([...lireIntrouvables(base), ...ingredients])].sort()))
+}
+
+/**
+ * Retient un produit réellement mis au panier Collect&Go, avec son vrai prix, et le
+ * relie aux ingrédients qu'il couvre. Rangé avec tes prix « perso » : l'écart
+ * Colruyt/Aldi ne s'y applique pas. Rend le nombre d'ingrédients reliés.
+ */
+export function enregistrerProduitReel(
+  base: Base, ingredients: string[], produit: { nom: string, contenu: string, prix: number, prixDeBase: number | null, uniteDeBase: string | null },
+  maintenant: Date,
+): number {
+  const id = `cg-${produit.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
+  enregistrerProduits(base, 'perso', 'collect-and-go', [{
+    id, nom: produit.nom, marque: null, conditionnement: produit.contenu || 'prix réel', prix: produit.prix,
+    prixDeBase: produit.prixDeBase, uniteDeBase: produit.uniteDeBase as any,
+  }], maintenant)
+  return ingredients.filter((ingredient) => validerLien(base, ingredient, 'perso', id, maintenant)).length
 }
