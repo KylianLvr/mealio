@@ -104,14 +104,14 @@ const remplissage = computed(() => Math.min(100, ((choix.value?.total ?? 0) / Ma
 .detail-cout b { color: var(--texte); }
 .jauge { width: 260px; height: 7px; background: var(--vert-clair); border-radius: 99px; overflow: hidden; margin-top: 8px; }
 .jauge i { display: block; height: 100%; background: var(--vert); border-radius: 99px; transition: width .4s; }
-.montants b.rouge { color: #c8412b; }
-.jauge i.rouge { background: #d9573f; }
+.montants b.rouge { color: var(--rouge); }
+.jauge i.rouge { background: var(--rouge-vif); }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 .actions a.btn { text-decoration: none; }
 .cliquable { cursor: pointer; }
 h3.cliquable:hover { color: var(--vert-fonce); }
-.retirer { position: absolute; top: 10px; right: 10px; width: 38px; height: 38px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .94); font-size: 22px; line-height: 1; cursor: pointer; color: var(--texte-doux); box-shadow: var(--ombre); }
-.retirer:hover { color: #c8412b; }
+.retirer { position: absolute; top: 10px; right: 10px; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--pastille); font-size: 22px; line-height: 1; cursor: pointer; color: var(--texte-doux); box-shadow: var(--ombre); }
+.retirer:hover { color: var(--rouge); }
 .cartes-move { transition: transform .4s ease; }
 .cartes-leave-active { transition: opacity .25s, transform .25s; position: absolute; }
 .cartes-leave-to { opacity: 0; transform: scale(.92); }

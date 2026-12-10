@@ -7,6 +7,19 @@ interface Reglages { budget: number, personnes: number, repas: number, doubles: 
 
 const emit = defineEmits<{ fermer: [] }>()
 
+// Le thème est un réglage du navigateur, pas de la semaine : il s'applique tout de suite.
+const THEMES: { cle: Theme, nom: string, detail: string }[] = [
+  { cle: 'auto', nom: 'Auto', detail: 'comme le Mac' },
+  { cle: 'clair', nom: 'Clair', detail: '☀' },
+  { cle: 'sombre', nom: 'Sombre', detail: '☾' },
+]
+const theme = ref<Theme>('auto')
+onMounted(() => { theme.value = lireTheme() })
+function changerTheme(t: Theme) {
+  theme.value = t
+  choisirTheme(t)
+}
+
 const TYPES: { cle: TypeRecette, nom: string, detail: string }[] = [
   { cle: 'rapide', nom: 'Rapides', detail: '20 min max' },
   { cle: 'classique', nom: 'Classiques', detail: '25 à 35 min' },
@@ -121,6 +134,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', surEchap))
       </div>
 
       <div class="bloc">
+        <h3>Apparence</h3>
+        <div class="choix">
+          <button v-for="t in THEMES" :key="t.cle" class="option" :class="{ on: theme === t.cle }" @click="changerTheme(t.cle)">
+            <b>{{ t.nom }}</b><small>{{ t.detail }}</small>
+          </button>
+        </div>
+      </div>
+
+      <div class="bloc">
         <h3>Magasin</h3>
         <div class="choix">
           <button v-for="m in MAGASINS" :key="m.cle" class="option" :class="{ on: reglages.magasin === m.cle }" @click="reglages.magasin = m.cle">
@@ -175,11 +197,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', surEchap))
 
 <style scoped>
 .voile { position: fixed; inset: 0; z-index: 50; background: rgba(29, 42, 31, .28); backdrop-filter: blur(3px); display: flex; justify-content: flex-end; }
-.fenetre { width: 440px; max-width: 100%; height: 100%; overflow-y: auto; border-radius: 22px 0 0 22px; padding: 22px 24px 30px; background: rgba(255, 255, 255, .86); animation: entree .22s ease-out; }
+.fenetre { width: 440px; max-width: 100%; height: 100%; overflow-y: auto; border-radius: 22px 0 0 22px; padding: 22px 24px 30px; background: var(--verre-fort); animation: entree .22s ease-out; }
 @keyframes entree { from { transform: translateX(30px); opacity: 0; } }
 header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 h2 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.5px; }
-.croix { width: 36px; height: 36px; border-radius: 50%; border: 0; background: #f1efe7; font-size: 22px; line-height: 1; cursor: pointer; color: var(--texte-doux); }
+.croix { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--gris); font-size: 22px; line-height: 1; cursor: pointer; color: var(--texte-doux); }
 .bloc { padding: 16px 0; border-bottom: 1px solid var(--bord); }
 .bloc:last-child { border-bottom: 0; }
 h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--texte-pale); }
@@ -196,7 +218,7 @@ h3 small { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
 .compteur button { width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--vert-clair); color: var(--vert-fonce); font-size: 18px; font-weight: 800; cursor: pointer; }
 .compteur button:disabled { opacity: .35; cursor: default; }
 .choix { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
-.option { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 0; background: #f6f4ee; box-shadow: inset 0 0 0 1.5px transparent; font: inherit; color: var(--texte); cursor: pointer; text-align: left; }
+.option { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 0; background: var(--gris); box-shadow: inset 0 0 0 1.5px transparent; font: inherit; color: var(--texte); cursor: pointer; text-align: left; }
 .option small { color: var(--texte-pale); font-size: 12px; }
 .option.on { background: var(--vert-clair); box-shadow: inset 0 0 0 1.5px var(--vert); }
 .option.on b { color: var(--vert-fonce); }
@@ -204,16 +226,16 @@ h3 small { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
 .puce { display: inline-flex; align-items: center; gap: 4px; background: var(--vert-clair); color: var(--vert-fonce); border-radius: 999px; padding: 5px 6px 5px 12px; font-size: 13.5px; font-weight: 600; }
 .puce button { border: 0; background: none; color: var(--vert-fonce); font-size: 16px; line-height: 1; cursor: pointer; opacity: .6; }
 .puce button:hover { opacity: 1; }
-.ajout input { width: 100%; padding: 10px 14px; border-radius: 999px; border: 1.5px solid var(--bord); background: #fff; font: inherit; }
+.ajout input { width: 100%; padding: 10px 14px; border-radius: 999px; border: 1.5px solid var(--bord); background: var(--carte); font: inherit; }
 .ajout input:focus { outline: none; border-color: var(--vert); }
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.suggestions button { border: 0; background: #f1efe7; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13.5px; cursor: pointer; }
+.suggestions button { border: 0; background: var(--gris); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13.5px; cursor: pointer; }
 .suggestions button:hover { background: var(--vert-clair); color: var(--vert-fonce); }
 .vide-stock { margin: 0; font-size: 13.5px; color: var(--texte-doux); }
 .reste { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--bord); font-size: 14px; }
 .reste:last-child { border-bottom: 0; }
 .reste small { color: var(--texte-doux); }
 .reste button { border: 0; background: none; font-size: 18px; color: var(--texte-pale); cursor: pointer; }
-.reste button:hover { color: #c8412b; }
+.reste button:hover { color: var(--rouge); }
 .pied { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 </style>

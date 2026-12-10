@@ -187,7 +187,7 @@ async function ajouterDepuisFiche() {
 <style scoped>
 .titre-semaine { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
 .archives { position: relative; display: flex; gap: 8px; flex-shrink: 0; margin-top: 6px; }
-.liste-semaines { position: absolute; right: 0; top: 52px; z-index: 20; width: 260px; padding: 6px; display: flex; flex-direction: column; background: rgba(255, 255, 255, .95); }
+.liste-semaines { position: absolute; right: 0; top: 52px; z-index: 20; width: 260px; padding: 6px; display: flex; flex-direction: column; background: var(--verre-fort); }
 .liste-semaines button { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 12px; border: 0; border-radius: 10px; background: none; font: inherit; cursor: pointer; text-align: left; }
 .liste-semaines button:hover, .liste-semaines button.on { background: var(--vert-clair); }
 .liste-semaines small { color: var(--texte-doux); }
@@ -196,8 +196,8 @@ async function ajouterDepuisFiche() {
 .resume b { font-size: 17px; }
 .jauge { flex: 1; height: 7px; background: var(--vert-clair); border-radius: 99px; overflow: hidden; }
 .jauge i { display: block; height: 100%; background: var(--vert); border-radius: 99px; transition: width .4s; }
-.jauge i.rouge { background: #d9573f; }
-.rouge { color: #c8412b; font-weight: 700; }
+.jauge i.rouge { background: var(--rouge-vif); }
+.rouge { color: var(--rouge); font-weight: 700; }
 .barre .btn { text-decoration: none; white-space: nowrap; }
 .cliquable { cursor: pointer; }
 h3.cliquable:hover { color: var(--vert-fonce); }
@@ -211,11 +211,11 @@ h3.cliquable:hover { color: var(--vert-fonce); }
 .restes b { color: var(--texte); }
 .hors { display: block; margin: 26px 0 14px; }
 .attenuee { opacity: .6; }
-.toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 70; background: var(--texte); color: #fff; padding: 12px 20px; border-radius: 999px; font-weight: 600; box-shadow: 0 12px 30px rgba(0, 0, 0, .25); }
+.toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 70; background: var(--texte); color: var(--fond); padding: 12px 20px; border-radius: 999px; font-weight: 600; box-shadow: 0 12px 30px rgba(0, 0, 0, .25); }
 .toast-enter-active, .toast-leave-active { transition: opacity .25s, transform .25s; }
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translate(-50%, 10px); }
 .cartes-move { transition: transform .45s ease; }
 .cartes-leave-active { transition: opacity .25s, transform .25s; position: absolute; }
 .cartes-leave-to { opacity: 0; transform: scale(.92); }
-.site { position: absolute; left: 10px; bottom: 10px; padding: 3px 9px; border-radius: 99px; background: rgba(255, 255, 255, .9); font-size: 11.5px; font-weight: 700; color: var(--texte-doux); box-shadow: var(--ombre); }
+.site { position: absolute; left: 10px; bottom: 10px; padding: 3px 9px; border-radius: 99px; background: var(--pastille); font-size: 11.5px; font-weight: 700; color: var(--texte-doux); box-shadow: var(--ombre); }
 </style>

@@ -166,7 +166,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', surEchap))
 .voile { position: fixed; inset: 0; z-index: 60; background: rgba(29, 42, 31, .4); backdrop-filter: blur(5px); display: flex; justify-content: center; padding: 24px; overflow-y: auto; }
 .fiche { position: relative; width: 760px; max-width: 100%; height: fit-content; background: var(--fond); border-radius: 22px; overflow: hidden; box-shadow: 0 30px 90px rgba(0, 0, 0, .3); animation: entree .2s ease-out; }
 @keyframes entree { from { transform: translateY(16px); opacity: 0; } }
-.croix { position: absolute; top: 16px; right: 16px; z-index: 2; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .94); font-size: 26px; line-height: 1; cursor: pointer; box-shadow: var(--ombre); }
+.croix { position: absolute; top: 16px; right: 16px; z-index: 2; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--pastille); font-size: 26px; line-height: 1; cursor: pointer; box-shadow: var(--ombre); }
 .couverture { position: relative; aspect-ratio: 4 / 3; background: var(--vert-clair); }
 .couverture img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .titre { position: absolute; inset: auto 0 0 0; padding: 70px 26px 22px; background: linear-gradient(transparent, rgba(0, 0, 0, .65)); color: #fff; }
@@ -194,14 +194,14 @@ h4 { margin: 18px 0 10px; font-size: 16px; font-weight: 800; }
 .etapes { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
 .photo-etape { position: relative; aspect-ratio: 3 / 2; border-radius: 12px; overflow: hidden; background: var(--vert-clair); }
 .photo-etape img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.numero { position: absolute; top: 10px; left: 10px; width: 30px; height: 30px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-weight: 900; }
+.numero { position: absolute; top: 10px; left: 10px; width: 30px; height: 30px; border-radius: 50%; background: var(--carte); display: grid; place-items: center; font-weight: 900; }
 .etape ul { margin: 10px 0 0; padding-left: 18px; font-size: 14.5px; line-height: 1.5; }
 .etape li { margin-bottom: 4px; }
-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; }
+table { width: 100%; border-collapse: collapse; background: var(--carte); border-radius: 12px; overflow: hidden; }
 td { padding: 9px 14px; border-bottom: 1px solid var(--bord); font-size: 14.5px; }
 td:last-child { text-align: right; font-weight: 600; }
 tr:last-child td { border-bottom: 0; }
-.pied-action { position: sticky; bottom: 0; padding: 14px 26px; background: rgba(246, 244, 238, .9); backdrop-filter: blur(12px); border-top: 1px solid var(--bord); display: flex; justify-content: flex-end; }
+.pied-action { position: sticky; bottom: 0; padding: 14px 26px; background: var(--bandeau); backdrop-filter: blur(12px); border-top: 1px solid var(--bord); display: flex; justify-content: flex-end; }
 .revisite { background: var(--vert-clair); border-radius: 14px; padding: 14px 18px; margin-bottom: 18px; }
 .revisite h3 { margin: 0 0 8px; }
 .revisite ul { margin: 0 0 8px; padding-left: 18px; }

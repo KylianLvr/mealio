@@ -410,7 +410,7 @@ async function faireAvecAside() {
 .reel input { width: 80px; padding: 6px 10px; border-radius: 8px; border: 1.5px solid var(--bord); font: inherit; }
 .envois { display: flex; flex-wrap: wrap; gap: 8px; }
 .message { background: var(--vert-clair); color: var(--vert-fonce); border-radius: 12px; padding: 10px 14px; font-weight: 600; margin: 0 0 12px; }
-.message.erreur { background: #fde8e3; color: #b03a24; }
+.message.erreur { background: var(--rouge-clair); color: var(--rouge); }
 .rayon { padding: 14px 20px; margin-bottom: 14px; }
 h2 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--texte-pale); }
 .article { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; padding: 7px 0; border-bottom: 1px solid var(--bord); }
@@ -423,7 +423,7 @@ h2 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing
 .a-verifier { color: var(--orange); margin-left: 5px; }
 .choix { grid-column: 1 / 3; display: flex; flex-direction: column; gap: 10px; background: var(--vert-clair); border-radius: 12px; padding: 12px 14px; }
 .propositions { display: flex; flex-wrap: wrap; gap: 8px; }
-.produit { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; background: #fff; border: 1.5px solid transparent; border-radius: 12px; padding: 8px 12px; font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+.produit { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; background: var(--carte); border: 1.5px solid transparent; border-radius: 12px; padding: 8px 12px; font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
 .produit:hover { border-color: var(--vert); }
 .produit small { color: var(--texte-doux); font-size: 12px; }
 .produit .prix { color: var(--orange); font-weight: 700; font-size: 13px; }
@@ -436,7 +436,7 @@ h2 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing
 .prix-perso input { width: 64px; padding: 5px 8px; border-radius: 8px; border: 1.5px solid var(--bord); font: inherit; }
 .discret { color: var(--texte-doux); font-weight: 600; }
 .annuler { font-size: 13px; padding: 0 2px; }
-.choix input { padding: 9px 14px; border-radius: 999px; border: 1.5px solid var(--bord); font: inherit; background: #fff; }
+.choix input { padding: 9px 14px; border-radius: 999px; border: 1.5px solid var(--bord); font: inherit; background: var(--carte); }
 .choix input:focus { outline: none; border-color: var(--vert); }
 .article.coche .texte { opacity: .4; text-decoration: line-through; }
 .cout { border: 0; background: none; font: inherit; font-weight: 700; cursor: pointer; color: var(--texte); }
@@ -446,10 +446,10 @@ h2 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing
 .correction input { width: 64px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--bord); font: inherit; }
 .boutons { display: flex; align-items: center; gap: 10px; }
 .btn.petit { padding: 7px 14px; font-size: 13.5px; }
-.erreur { color: #c8412b; }
+.erreur { color: var(--rouge); }
 .note { color: var(--texte-doux); font-size: 14px; margin: 6px 0; }
-textarea { width: 100%; height: 280px; margin-top: 8px; border-radius: 12px; border: 1px solid var(--bord); padding: 12px; font: 12.5px/1.5 ui-monospace, Menlo, monospace; color: var(--texte-doux); background: #fff; }
-.congeler { color: #2b7bb9; font-weight: 700; }
+textarea { width: 100%; height: 280px; margin-top: 8px; border-radius: 12px; border: 1px solid var(--bord); padding: 12px; font: 12.5px/1.5 ui-monospace, Menlo, monospace; color: var(--texte-doux); background: var(--carte); }
+.congeler { color: var(--bleu); font-weight: 700; }
 .recap { flex-wrap: wrap; }
 .recap textarea { flex: 1 1 100%; min-height: 54px; }
 </style>

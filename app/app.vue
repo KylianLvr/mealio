@@ -1,7 +1,15 @@
 <script setup lang="ts">
 // Le cadre commun : bandeau en verre clair, navigation, fenêtre ⚙ Paramètres,
 // et l'actualisation hebdomadaire (recettes HelloFresh, puis prix).
-useHead({ title: 'Mealio', htmlAttrs: { lang: 'fr' } })
+useHead({
+  title: 'Mealio',
+  htmlAttrs: { lang: 'fr' },
+  // Le thème est posé avant le premier affichage, pour ne pas voir un éclair de page claire.
+  script: [{
+    tagPosition: 'head',
+    innerHTML: "(function(){try{var t=localStorage.getItem('mealio-theme')||'auto';var s=t==='sombre'||(t!=='clair'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=s?'sombre':'clair'}catch(e){}})()",
+  }],
+})
 
 const { data: etat, refresh: relireEtat } = await useFetch('/api/reserve', { key: 'reserve' })
 
@@ -38,6 +46,8 @@ function suivre() {
 
 // À l'ouverture du site : le serveur n'actualise que ce qui n'a pas encore été fait cette semaine.
 onMounted(() => actualiser(false))
+// En thème « auto », le site suit le Mac quand il passe en sombre le soir.
+onMounted(() => matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => appliquerTheme()))
 onBeforeUnmount(() => clearTimeout(minuteur))
 provide('actualiser', actualiser)
 </script>
@@ -86,25 +96,66 @@ provide('actualiser', actualiser)
   --ok: var(--vert);
   --sombre: var(--vert-clair);
   --verre-fort: rgba(255, 255, 255, .9);
+  /* Surfaces et couleurs qui changent en thème sombre. */
+  --vert-survol: #1f6b39;
+  --verre-bord: rgba(255, 255, 255, .8);
+  --pastille: rgba(255, 255, 255, .93);
+  --gris: #f1efe7;
+  --bandeau: rgba(246, 244, 238, .78);
+  --rouge: #c8412b;
+  --rouge-vif: #d9573f;
+  --rouge-clair: #fde8e3;
+  --bleu: #2b7bb9;
+  --tache-1: #cfe8c4; --tache-2: #ffe1c7; --tache-3: #d8ecd0; --tache-4: #fbe9d6;
+  --taches: .75;
 }
+/* Thème sombre : vert forêt très foncé, mêmes accents, un peu plus lumineux pour rester lisibles. */
+html[data-theme="sombre"] {
+  color-scheme: dark;
+  --fond: #121814;
+  --carte: #1b2520;
+  --texte: #e9f0e7;
+  --texte-doux: #a5b4a6;
+  --texte-pale: #74837a;
+  --vert: #3f9e5e;
+  --vert-fonce: #86d6a0;
+  --vert-clair: #21372a;
+  --orange: #f08c4e;
+  --bord: rgba(233, 240, 231, .11);
+  --ombre: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .28);
+  --verre: rgba(27, 37, 32, .72);
+  --verre-fort: rgba(22, 30, 25, .94);
+  --vert-survol: #4bb06c;
+  --verre-bord: rgba(255, 255, 255, .07);
+  --pastille: rgba(18, 24, 20, .86);
+  --gris: #27322b;
+  --bandeau: rgba(18, 24, 20, .78);
+  --rouge: #f08875;
+  --rouge-vif: #e0624a;
+  --rouge-clair: #43221c;
+  --bleu: #74b8ea;
+  --tache-1: #1d3a26; --tache-2: #3a2a1c; --tache-3: #183022; --tache-4: #33261b;
+  --taches: .6;
+}
+input, textarea, select, button { color: inherit; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background: var(--fond); color: var(--texte); font: 15px/1.45 -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif; }
 /* Le fond : quelques taches de couleur très floues, vert tendre et pêche. */
 body::before {
-  content: ""; position: fixed; inset: -10%; z-index: -1; filter: blur(80px); opacity: .75;
+  content: ""; position: fixed; inset: -10%; z-index: -1; filter: blur(80px); opacity: var(--taches);
   background:
-    radial-gradient(30% 35% at 8% 10%, #cfe8c4 0%, transparent 70%),
-    radial-gradient(28% 32% at 92% 6%, #ffe1c7 0%, transparent 70%),
-    radial-gradient(36% 40% at 85% 85%, #d8ecd0 0%, transparent 70%),
-    radial-gradient(30% 34% at 10% 90%, #fbe9d6 0%, transparent 70%);
+    radial-gradient(30% 35% at 8% 10%, var(--tache-1) 0%, transparent 70%),
+    radial-gradient(28% 32% at 92% 6%, var(--tache-2) 0%, transparent 70%),
+    radial-gradient(36% 40% at 85% 85%, var(--tache-3) 0%, transparent 70%),
+    radial-gradient(30% 34% at 10% 90%, var(--tache-4) 0%, transparent 70%);
 }
 main { max-width: 1180px; margin: 0 auto; padding: 22px 28px 60px; }
 h1 { font-size: 34px; font-weight: 800; letter-spacing: -1px; margin: 0; line-height: 1.1; }
 .sous-titre { color: var(--texte-doux); margin: 6px 0 22px; }
-.verre { background: var(--verre); border: 1px solid rgba(255, 255, 255, .8); border-radius: 18px; backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: var(--ombre); }
+.verre { background: var(--verre); border: 1px solid var(--verre-bord); border-radius: 18px; backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: var(--ombre); }
 
 .btn { background: var(--vert); color: #fff; font: inherit; font-weight: 700; font-size: 14.5px; border: 0; border-radius: 999px; padding: 11px 20px; cursor: pointer; transition: background .15s, transform .15s; }
-.btn:hover:not(:disabled) { background: var(--vert-fonce); transform: translateY(-1px); }
+.btn:hover:not(:disabled) { background: var(--vert-survol); transform: translateY(-1px); }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.clair { background: var(--carte); color: var(--vert-fonce); box-shadow: inset 0 0 0 1.5px var(--vert); }
 .btn.clair:hover:not(:disabled) { background: var(--vert-clair); }
@@ -119,13 +170,13 @@ h1 { font-size: 34px; font-weight: 800; letter-spacing: -1px; margin: 0; line-he
 .carte:hover { transform: translateY(-3px); box-shadow: 0 2px 4px rgba(29, 42, 31, .06), 0 16px 36px rgba(29, 42, 31, .12); }
 .carte .photo { position: relative; aspect-ratio: 4 / 3; background: var(--vert-clair); }
 .carte .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.carte .pastille { position: absolute; background: rgba(255, 255, 255, .92); backdrop-filter: blur(6px); border-radius: 999px; padding: 5px 11px; font-size: 13px; font-weight: 700; }
+.carte .pastille { position: absolute; background: var(--pastille); backdrop-filter: blur(6px); border-radius: 999px; padding: 5px 11px; font-size: 13px; font-weight: 700; }
 .carte .corps { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .carte .nom { font-size: 18px; font-weight: 800; letter-spacing: -.3px; line-height: 1.22; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .carte .sous { color: var(--texte-doux); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .carte .infos { display: flex; align-items: center; gap: 14px; font-size: 14px; color: var(--texte-doux); margin-top: 4px; }
 .carte .infos .prix { color: var(--orange); font-weight: 800; }
-.etiquette { display: inline-block; background: #f1efe7; color: var(--texte); border-radius: 6px; padding: 4px 10px; font-size: 13px; }
+.etiquette { display: inline-block; background: var(--gris); color: var(--texte); border-radius: 6px; padding: 4px 10px; font-size: 13px; }
 
 .vide { color: var(--texte-doux); padding: 30px 4px; }
 .gris { color: var(--texte-doux); font-size: 13px; }
@@ -144,7 +195,7 @@ h1 { font-size: 34px; font-weight: 800; letter-spacing: -1px; margin: 0; line-he
 </style>
 
 <style scoped>
-.bandeau { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 26px; padding: 12px 28px; background: rgba(246, 244, 238, .72); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); border-bottom: 1px solid var(--bord); }
+.bandeau { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 26px; padding: 12px 28px; background: var(--bandeau); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); border-bottom: 1px solid var(--bord); }
 .logo { font-weight: 900; font-size: 24px; letter-spacing: -1px; color: var(--vert); text-decoration: none; }
 nav { display: flex; gap: 4px; flex: 1; }
 nav a { color: var(--texte-doux); text-decoration: none; padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 15px; }
