@@ -15,7 +15,15 @@ describe('normaliserReglages', () => {
   })
   test('borne les nombres et filtre les types inconnus', () => {
     expect(normaliserReglages({ budget: '45.5', personnes: 40, repas: 0, types: ['rapide', 'licorne'], magasin: 'lidl' }))
-      .toEqual({ budget: 45.5, personnes: 12, repas: 1, types: ['rapide'], magasin: 'colruyt' })
+      .toEqual({ budget: 45.5, personnes: 12, repas: 1, doubles: false, types: ['rapide'], magasin: 'colruyt' })
+  })
+  test('portions doubles : 2 repas par recette, donc moins de recettes et deux fois les quantités', async () => {
+    const { couverts, recettesVoulues, repasParRecette } = await import('../server/utils/semaine')
+    const seul = normaliserReglages({ personnes: 1, repas: 7, doubles: true })
+    expect(seul.doubles).toBe(true)
+    expect([repasParRecette(seul), couverts(seul), recettesVoulues(seul)]).toEqual([2, 2, 4])
+    const simple = normaliserReglages({ personnes: 3, repas: 5, doubles: 'oui' })
+    expect([simple.doubles, couverts(simple), recettesVoulues(simple)]).toEqual([false, 3, 5])
   })
   test('tous les types cochés reviennent à aucun filtre', () => {
     expect(normaliserReglages({ types: ['rapide', 'classique', 'longue'] }).types).toEqual([])

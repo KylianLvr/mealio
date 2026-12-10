@@ -4,7 +4,7 @@
 import { listerSemaines, lireRevisions, recettesDeLaSemaine } from '../utils/base'
 import { listerRecettesChiffrees, preparerChoix } from '../utils/chiffrage'
 import { classerCandidats } from '../utils/choix'
-import { lireCandidats, lireSemaine, stockDeLaSemaine } from '../utils/semaine'
+import { couverts, lireCandidats, lireSemaine, stockDeLaSemaine } from '../utils/semaine'
 import { lireDerniereActualisation } from '../utils/reserve'
 import { laBase } from '../utils/service'
 
@@ -16,7 +16,8 @@ export default defineEventHandler((event) => {
   const affichee = semaines.some((s) => s.semaine === demandee) ? demandee : courante
   const dansLaSemaine = affichee ? recettesDeLaSemaine(base, affichee) : null
   const etat = lireSemaine(base)
-  const { personnes, budget } = etat.reglages
+  const { budget } = etat.reglages
+  const personnes = couverts(etat.reglages)
   const choisir = preparerChoix(base)
   const candidats = lireCandidats(base, choisir)
   const classement = classerCandidats(candidats, etat.menu, personnes, budget, choisir, stockDeLaSemaine(base, etat, new Date()))

@@ -3,7 +3,7 @@
 // placard, et les accès plus rares (produits, actualisation).
 type TypeRecette = 'rapide' | 'classique' | 'longue'
 type Magasin = 'colruyt' | 'aldi'
-interface Reglages { budget: number, personnes: number, repas: number, types: TypeRecette[], magasin: Magasin }
+interface Reglages { budget: number, personnes: number, repas: number, doubles: boolean, types: TypeRecette[], magasin: Magasin }
 
 const emit = defineEmits<{ fermer: [] }>()
 
@@ -25,7 +25,7 @@ async function retirerReste(r: Reste) {
   await relireSemaine()
 }
 const jusquAu = (date: string) => new Date(date).toLocaleDateString('fr-BE', { day: 'numeric', month: 'short' })
-const reglages = reactive<Reglages>({ ...(semaine.value?.reglages ?? { budget: 60, personnes: 2, repas: 5, types: [], magasin: 'colruyt' }) })
+const reglages = reactive<Reglages>({ ...(semaine.value?.reglages ?? { budget: 60, personnes: 2, repas: 5, doubles: false, types: [], magasin: 'colruyt' }) })
 
 let minuteur: ReturnType<typeof setTimeout> | undefined
 const enregistrer = () => $fetch('/api/semaine/reglages', { method: 'PUT', body: { ...reglages } })
@@ -112,6 +112,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', surEchap))
             <button :disabled="reglages.repas >= 14" @click="reglages.repas++">+</button>
           </span>
         </div>
+        <label class="ligne doubles">
+          <span>Cuisiner chaque recette pour 2 repas
+            <small>Moins de recettes différentes, des paquets mieux finis : {{ Math.ceil(reglages.repas / (reglages.doubles ? 2 : 1)) }} recette{{ Math.ceil(reglages.repas / (reglages.doubles ? 2 : 1)) > 1 ? 's' : '' }} à choisir.</small>
+          </span>
+          <input v-model="reglages.doubles" type="checkbox">
+        </label>
       </div>
 
       <div class="bloc">
@@ -178,6 +184,9 @@ h2 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.5px; }
 .bloc:last-child { border-bottom: 0; }
 h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--texte-pale); }
 h3 small { text-transform: none; letter-spacing: 0; font-weight: 500; margin-left: 6px; }
+.doubles { cursor: pointer; gap: 12px; }
+.doubles small { display: block; font-weight: 400; opacity: .7; }
+.doubles input { width: 20px; height: 20px; flex: none; }
 .ligne { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; font-weight: 600; }
 .saisie { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; font-size: 17px; }
 .saisie input { width: 70px; border: 0; border-bottom: 2px solid var(--vert-clair); background: transparent; font: inherit; text-align: right; color: inherit; }

@@ -10,7 +10,7 @@ interface Carte {
   restesUtilises: { produit: string, valeur: number }[], variationRestes: number
 }
 interface Choix {
-  reglages: { budget: number, personnes: number, repas: number, types: TypeRecette[] }
+  reglages: { budget: number, personnes: number, repas: number, doubles?: boolean, types: TypeRecette[] }
   semaines: { semaine: string, nombre: number }[]
   semaineCourante: string | null
   semaineAffichee: string | null
@@ -49,6 +49,7 @@ const dansBudget = computed(() => (choix.value?.propositions ?? []).filter((c) =
 const horsBudget = computed(() => (choix.value?.propositions ?? []).filter((c) => !c.dansLeBudget && garder(c)))
 const voirHorsBudget = ref(false)
 
+const parRecette = computed(() => (choix.value?.reglages.doubles ? 2 : 1))
 const nombre = computed(() => choix.value?.selection.length ?? 0)
 const objectif = computed(() => choix.value?.reglages.repas ?? 0)
 const remplissage = computed(() => Math.min(100, ((choix.value?.total ?? 0) / Math.max(1, choix.value?.reglages.budget ?? 1)) * 100))
@@ -105,7 +106,7 @@ async function ajouterDepuisFiche() {
 
     <div v-if="nombre" class="barre verre">
       <div class="resume">
-        <b>{{ nombre }} / {{ objectif }} repas</b>
+        <b>{{ nombre * parRecette }} / {{ objectif }} repas</b>
         <span>{{ euros(choix!.total) }} sur {{ euros(choix!.reglages.budget) }}</span>
         <span :class="choix!.reste < 0 ? 'rouge' : 'gris'">{{ choix!.reste < 0 ? `dépassé de ${euros(-choix!.reste)}` : `reste ${euros(choix!.reste)}` }}</span>
       </div>
@@ -177,7 +178,7 @@ async function ajouterDepuisFiche() {
     </Transition>
 
     <FicheRecette
-      v-if="ouverte" :id="ouverte" :personnes="choix?.reglages.personnes ?? 2"
+      v-if="ouverte" :id="ouverte" :personnes="(choix?.reglages.personnes ?? 2) * parRecette"
       :action="carteOuverte ? 'Ajouter à ma sélection' : undefined" @action="ajouterDepuisFiche" @fermer="ouverte = null"
     />
   </main>

@@ -92,7 +92,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', surEchap))
           </div>
 
           <section>
-            <h3>Ingrédients <small>pour {{ fiche.personnes }} personne{{ fiche.personnes > 1 ? 's' : '' }}</small></h3>
+            <h3>Ingrédients <small>pour {{ fiche.personnes }} portion{{ fiche.personnes > 1 ? 's' : '' }}</small></h3>
             <ul class="ingredients">
               <li v-for="l in aAcheter" :key="l.brut">
                 <span class="icone">

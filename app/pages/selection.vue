@@ -3,7 +3,7 @@
 // Une fois validée, le site calcule les ingrédients et ouvre la liste de courses.
 interface Carte { id: string, nom: string, sousTitre: string | null, image: string | null, minutes: number | null, etiquettes: string[], cout: number }
 interface Choix {
-  reglages: { budget: number, personnes: number, repas: number }
+  reglages: { budget: number, personnes: number, repas: number, doubles?: boolean }
   valide: boolean, total: number, totalUtilise: number, valeurRestes: number, reste: number, selection: Carte[]
 }
 
@@ -41,7 +41,7 @@ const remplissage = computed(() => Math.min(100, ((choix.value?.total ?? 0) / Ma
     <h1>Ma sélection</h1>
     <p class="sous-titre">
       {{ choix?.selection.length ?? 0 }} recette{{ (choix?.selection.length ?? 0) > 1 ? 's' : '' }} pour
-      {{ choix?.reglages.personnes }} personne{{ (choix?.reglages.personnes ?? 0) > 1 ? 's' : '' }}
+      {{ choix?.reglages.personnes }} personne{{ (choix?.reglages.personnes ?? 0) > 1 ? 's' : '' }}<template v-if="choix?.reglages.doubles">, chacune cuisinée pour 2 repas</template>
       <button class="lien modifier" @click="parametres = true">Modifier</button>
     </p>
 
@@ -89,7 +89,7 @@ const remplissage = computed(() => Math.min(100, ((choix.value?.total ?? 0) / Ma
       </TransitionGroup>
     </template>
 
-    <FicheRecette v-if="ouverte" :id="ouverte" :personnes="choix?.reglages.personnes ?? 2" @fermer="ouverte = null" />
+    <FicheRecette v-if="ouverte" :id="ouverte" :personnes="(choix?.reglages.personnes ?? 2) * (choix?.reglages.doubles ? 2 : 1)" @fermer="ouverte = null" />
   </main>
 </template>
 

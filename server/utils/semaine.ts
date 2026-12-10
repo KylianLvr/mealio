@@ -19,6 +19,8 @@ export interface Reglages {
   budget: number
   personnes: number
   repas: number
+  /** Vrai : chaque recette est cuisinée pour 2 repas (moins de recettes, des paquets mieux finis). */
+  doubles: boolean
   /** Types acceptés ; vide = tous. */
   types: TypeRecette[]
   magasin: Magasin
@@ -44,13 +46,20 @@ export interface EtatSemaine {
   stockAvant: { cle: string, quantite: number, unite: string }[] | null
 }
 
-export const REGLAGES_PAR_DEFAUT: Reglages = { budget: 60, personnes: 2, repas: 5, types: [], magasin: 'colruyt' }
+export const REGLAGES_PAR_DEFAUT: Reglages = { budget: 60, personnes: 2, repas: 5, doubles: false, types: [], magasin: 'colruyt' }
 const CLE = 'semaine.etat'
 
 const borner = (valeur: unknown, min: number, max: number, defaut: number) => {
   const nombre = Number(valeur)
   return Number.isFinite(nombre) ? Math.min(max, Math.max(min, nombre)) : defaut
 }
+
+/** Combien de repas donne une recette cuisinée : 2 en portions doubles, sinon 1. */
+export const repasParRecette = (reglages: Pick<Reglages, 'doubles'>) => (reglages.doubles ? 2 : 1)
+/** Le nombre de portions à cuisiner par recette : les personnes, fois les repas qu'elle doit couvrir. */
+export const couverts = (reglages: Pick<Reglages, 'personnes' | 'doubles'>) => reglages.personnes * repasParRecette(reglages)
+/** Le nombre de recettes qu'il faut pour couvrir les repas de la semaine. */
+export const recettesVoulues = (reglages: Pick<Reglages, 'repas' | 'doubles'>) => Math.ceil(reglages.repas / repasParRecette(reglages))
 
 /** Remet des réglages venus de l'écran dans des bornes raisonnables. */
 export function normaliserReglages(entree: Partial<Record<keyof Reglages, unknown>> | null | undefined): Reglages {
@@ -60,6 +69,7 @@ export function normaliserReglages(entree: Partial<Record<keyof Reglages, unknow
     budget: Math.round(borner(entree?.budget, 5, 1000, d.budget) * 100) / 100,
     personnes: Math.round(borner(entree?.personnes, 1, 12, d.personnes)),
     repas: Math.round(borner(entree?.repas, 1, 14, d.repas)),
+    doubles: entree?.doubles === true,
     // Tous les types cochés revient à n'en filtrer aucun.
     types: types.length === TYPES.length ? [] : types,
     magasin: MAGASINS.find((m) => m === entree?.magasin) ?? d.magasin,
@@ -157,7 +167,7 @@ function achatsDeLaSelection(base: Base, etat: EtatSemaine, maintenant: Date) {
   const menu = etat.menu.map((id) => parId.get(id)).filter((r) => r !== undefined)
   return calculerAchats(
     menu.map((r) => ({ id: r.id, nom: r.nom, portions: r.portions ?? 2, lignes: lignes.get(r.id) ?? [] })),
-    etat.reglages.personnes,
+    couverts(etat.reglages),
     preparerChoix(base),
     stockDeLaSemaine(base, etat, maintenant),
   )
@@ -203,7 +213,7 @@ export function recomposer(base: Base, nouvelleGraine: number): EtatSemaine {
   const etat = lireSemaine(base)
   const choisir = preparerChoix(base)
   const garder = etat.verrouillees.filter((id) => etat.menu.includes(id))
-  const resultat = composerMenu(lireCandidats(base, choisir), { ...etat.reglages, garder, graine: nouvelleGraine }, choisir)
+  const resultat = composerMenu(lireCandidats(base, choisir), { ...etat.reglages, personnes: couverts(etat.reglages), repas: recettesVoulues(etat.reglages), garder, graine: nouvelleGraine }, choisir)
   const suivant = { ...etat, menu: resultat.recettes, verrouillees: garder, coches: [], graine: nouvelleGraine }
   enregistrerSemaine(base, suivant)
   return suivant
@@ -218,7 +228,7 @@ export function remplacer(base: Base, recetteId: string, graine: number): EtatSe
   const autres = etat.menu.filter((id) => id !== recetteId)
   const resultat = composerMenu(
     lireCandidats(base, choisir),
-    { ...etat.reglages, repas: etat.menu.length, garder: autres, exclure: [recetteId], graine },
+    { ...etat.reglages, personnes: couverts(etat.reglages), repas: etat.menu.length, garder: autres, exclure: [recetteId], graine },
     choisir,
   )
   const nouvelle = resultat.recettes.find((id) => !autres.includes(id))
@@ -313,7 +323,7 @@ export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: s
   // Aldi Belgique ne vend pas l'alimentaire en ligne : pas de panier à remplir, juste une liste à emporter.
   if (reglages.magasin === 'aldi') {
     return [
-      `Liste de courses Aldi — ${recettes.length} repas pour ${reglages.personnes} personne${reglages.personnes > 1 ? 's' : ''}, estimation ${euros(achats.total)} (budget ${euros(reglages.budget)}).`,
+      `Liste de courses Aldi — ${recettes.length * repasParRecette(reglages)} repas pour ${reglages.personnes} personne${reglages.personnes > 1 ? 's' : ''}, estimation ${euros(achats.total)} (budget ${euros(reglages.budget)}).`,
       '',
       ...achats.lignes.filter((l) => l.cout > 0 || l.paquets !== 0).map((l) => `☐ ${l.produit.nom} : ${quantiteLisible(l)}`),
       ...(achats.manquants.length
@@ -342,7 +352,7 @@ export function texteExport(achats: ListeAchats, reglages: Reglages, recettes: s
     '- Ne valide PAS la commande et ne paie PAS : je vérifie et je paie moi-même.',
     `- Budget visé : ${euros(reglages.budget)} (mon estimation : ${euros(achats.total)}). Préviens-moi si le panier dépasse le budget.`,
     '',
-    `Menu (${recettes.length} repas pour ${reglages.personnes} personne${reglages.personnes > 1 ? 's' : ''}) : ${recettes.join(' ; ')}.`,
+    `Menu (${recettes.length * repasParRecette(reglages)} repas pour ${reglages.personnes} personne${reglages.personnes > 1 ? 's' : ''}${reglages.doubles ? ', chaque recette cuisinée pour 2 repas' : ''}) : ${recettes.join(' ; ')}.`,
     '',
     'Liste :',
     ...lignes,
@@ -386,7 +396,7 @@ export function resteLisible(quantite: number, unite: string): string {
 /** Tout ce que l'écran de la semaine affiche. */
 export function vueSemaine(base: Base) {
   const etat = lireSemaine(base)
-  const { personnes } = etat.reglages
+  const personnes = couverts(etat.reglages)
   const chiffrees = new Map(listerRecettesChiffrees(base, personnes).map((r) => [r.id, r]))
   const menu = etat.menu.map((id) => chiffrees.get(id)).filter((r) => r !== undefined)
 
