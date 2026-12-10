@@ -41,6 +41,9 @@ function rapprochementsDe(base: Base): Rapprochements {
  * le placard d'abord, puis le produit que tu as validé, sinon la meilleure
  * proposition du site (provisoire), sinon rien.
  */
+/** L'eau du robinet (« Eau pour les pommes de terre ») : jamais à acheter. Pas l'eau de coco ni l'eau gazeuse. */
+export const estDeLEau = (nom: string) => /^eau\b(?! (de (coco|rose|fleur)|gazeuse|p[ée]tillante))/i.test(nom.trim())
+
 export function preparerChoix(base: Base): (nom: string) => Choix {
   const { index, propositions, remplacants } = rapprochementsDe(base)
   // Les produits du garde-manger : à ressemblance proche, on préfère celui qu'on a déjà.
@@ -59,7 +62,7 @@ export function preparerChoix(base: Base): (nom: string) => Choix {
     let choix = dejaCalcules.get(nom)
     if (!choix) {
       const ingredient = connus.get(nom)
-      if (ingredient?.auPlacard) choix = { statut: 'placard', produit: null }
+      if (ingredient?.auPlacard || estDeLEau(nom)) choix = { statut: 'placard', produit: null }
       else if (ingredient?.sansLui) choix = { statut: 'sans', produit: null }
       else if (ingredient?.lien) choix = { statut: 'valide', produit: ingredient.lien }
       else {

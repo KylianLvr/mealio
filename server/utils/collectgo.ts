@@ -46,7 +46,8 @@ export function lireRecap(texte: string): Recap {
   for (const brute of texte.split(/(?=MEALIO\s*[;|])/i)) {
     const ligne = (brute.split('\n')[0] ?? '').replace(/[`*]+\s*$/, '').trim()
     if (!/^MEALIO\s*[;|]/i.test(ligne)) continue
-    const champs = ligne.split(/\s*[;|]\s*/).slice(1)
+    // Avec des points-virgules, une barre dans un nom de produit (« Grenaille | rouge ») n'est pas un séparateur.
+    const champs = ligne.split(ligne.includes(';') ? /\s*;\s*/ : /\s*\|\s*/).slice(1)
     const repere = (champs[0] ?? '').replace(/[[\]]/g, '').toLowerCase()
     if (repere === 'total') {
       const total = nombre(champs[1] ?? '')

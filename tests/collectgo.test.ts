@@ -89,3 +89,10 @@ describe('plusieurs produits pour une même ligne de la liste', () => {
     expect(repartirIngredients(['Cresson'], ['Roquette', 'Mâche'])).toEqual([['Cresson'], []])
   })
 })
+
+describe('nom de produit contenant une barre', () => {
+  test('avec des points-virgules, la barre reste dans le nom', () => {
+    expect(lireRecap('MEALIO;4w85;BONI Grenaille | rouge 1kg;1 kg;1;2,45').lignes[0])
+      .toEqual({ repere: '4w85', produit: { nom: 'BONI Grenaille | rouge 1kg', contenu: '1 kg', nombre: 1, prix: 2.45 } })
+  })
+})

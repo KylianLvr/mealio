@@ -202,3 +202,17 @@ describe('bouillon : des cubes, pas des litres', () => {
     expect(achats.lignes[0]).toMatchObject({ paquets: 1, cout: 2.4 })
   })
 })
+
+describe('unités de la box sur un vrai produit au poids', () => {
+  const reel = (nom: string, conditionnement: string, prix: number, kilos: number) =>
+    produit({ magasin: 'perso', nom, conditionnement, prix, prixDeBase: Math.round(prix / kilos * 100) / 100, uniteDeBase: 'kg' })
+  test('« 1 Concentré de tomate » ne dépasse pas une boîte de 70 g', () => {
+    expect(besoinLigne({ quantite: 1, unite: null }, reel('Concentré de tomates 70g', '70 g', 0.39, 0.07))!.quantite).toBeCloseTo(0.07)
+  })
+  test('un « tube » de la box fait 25 g, pas un pot entier', () => {
+    expect(besoinLigne({ quantite: 2, unite: 'tube' }, reel('Beurre de cacahuètes 350g', '350 g', 4.09, 0.35))!.quantite).toBeCloseTo(0.05)
+  })
+  test('sans unité, une pièce de viande reste à 150 g', () => {
+    expect(besoinLigne({ quantite: 1, unite: null }, reel('Filet de poulet 450g', '450 g', 6.63, 0.45))!.quantite).toBeCloseTo(0.15)
+  })
+})

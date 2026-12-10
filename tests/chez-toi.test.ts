@@ -30,3 +30,11 @@ describe('condiments « sans doute chez toi » et viande à congeler', () => {
     expect(semainesDeConservation(steak)).toBe(12)
   })
 })
+
+describe('eau du robinet', () => {
+  test('l\'eau d\'une recette n\'est jamais à acheter', async () => {
+    const { estDeLEau } = await import('../server/utils/chiffrage')
+    for (const nom of ['Eau', 'Eau pour les pommes de terre', 'eau chaude', 'Eau pour le riz']) expect([nom, estDeLEau(nom)]).toEqual([nom, true])
+    for (const nom of ['Eau de coco', 'Eau gazeuse', 'Eau pétillante', 'Beurre', 'Bouillon dans l\'eau']) expect([nom, estDeLEau(nom)]).toEqual([nom, false])
+  })
+})

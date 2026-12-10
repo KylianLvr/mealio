@@ -12,7 +12,7 @@ const EN_KILOS: Record<string, number> = { g: 0.001, kg: 1, pincée: 0.0005 }
 /** Unités de volume, converties en litres. Une cuillère à soupe = 15 ml, à café = 5 ml. */
 const EN_LITRES: Record<string, number> = { ml: 0.001, cl: 0.01, l: 1, cs: 0.015, cc: 0.005 }
 /** Poids supposé d'une unité quand le produit ne le précise pas (en grammes). */
-const POIDS_SUPPOSE_G: Record<string, number> = { pièce: 150, tranche: 20, boule: 125, sachet: 5, bouquet: 20, brin: 2 }
+const POIDS_SUPPOSE_G: Record<string, number> = { pièce: 150, tranche: 20, boule: 125, sachet: 5, bouquet: 20, brin: 2, tube: 25 }
 
 export interface Quantite {
   quantite: number | null
@@ -97,7 +97,10 @@ export function besoinLigne(ligne: Quantite, produit: Produit): Besoin | null {
   if (piecesParPaquet > 1) return { quantite: ligne.quantite / piecesParPaquet, unite: 'paquet', fiabilite: 'approximatif' }
   if (auPoidsOuVolume) {
     // Sans unité (« 1 cuisse de poulet ») : une pièce de poids moyen.
-    const poids = produit.poidsPieceG ?? POIDS_SUPPOSE_G[unite || 'pièce']
+    let poids = produit.poidsPieceG ?? POIDS_SUPPOSE_G[unite || 'pièce']
+    // « 1 Concentré de tomate » et une boîte de 70 g : une unité ne dépasse pas un paquet entier.
+    const paquet = !produit.poidsPieceG && unite === '' && prix !== null ? taillePaquet(produit) : null
+    if (poids && paquet && paquet.unite === 'kg' && paquet.valeur > 0) poids = Math.min(poids, paquet.valeur * 1000)
     if (poids) {
       return { quantite: ligne.quantite * poids / 1000, unite: uniteDeBase as UniteDeBase, fiabilite: produit.poidsPieceG ? 'ok' : 'approximatif' }
     }

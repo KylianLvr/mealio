@@ -57,7 +57,16 @@ export default defineEventHandler(async (event) => {
       // Même unité des deux côtés (kilo contre kilo) : le rapport dit si Colruyt est plus cher qu'Aldi.
       // Une ligne éclatée en plusieurs produits ne se compare pas : l'estimation n'en visait qu'un.
       if (produits.length === 1 && estime && reel.prixDeBase && reel.uniteDeBase === estime.unite) rapports.push(reel.prixDeBase / estime.prix)
-      if (enregistrerProduitReel(base, parts[i]!, { nom: produit.nom, contenu: produit.contenu, prix: produit.prix, ...reel }, maintenant, poidsPiece(repere, parts[i]!))) prix++
+      let poids = poidsPiece(repere, parts[i]!)
+      // La recette compte des pièces (« 8 mini-tortillas ») et le produit se vend au poids : ce que l'agent
+      // a mis au panier pour les couvrir donne le poids d'une pièce (jamais plus que la valeur par défaut).
+      const besoins = vue.achats.lignes.find((l) => repereLigne(l.ingredients) === repere)?.besoins ?? []
+      const pieces = besoins.every((b) => !b.unite || b.unite === 'pièce') ? besoins.reduce((s, b) => s + (b.quantite ?? 0), 0) : 0
+      if (!poids && produits.length === 1 && pieces > 0 && reel.uniteDeBase === 'kg' && reel.prixDeBase) {
+        const parPiece = Math.round((produit.prix / reel.prixDeBase) * produit.nombre * 1000 / pieces)
+        if (parPiece >= 2 && parPiece < 150) poids = parPiece
+      }
+      if (enregistrerProduitReel(base, parts[i]!, { nom: produit.nom, contenu: produit.contenu, prix: produit.prix, ...reel }, maintenant, poids)) prix++
     })
   }
   if (introuvables.length) noterIntrouvables(base, introuvables)
